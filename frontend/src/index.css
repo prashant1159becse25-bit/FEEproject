@@ -28,32 +28,83 @@
   background: #94a3b8;
 }
 
-/* Shimmer animation for skeleton loaders */
-@keyframes shimmer {
+/* Google Pay Inspired Success Animations */
+@keyframes checkmark-circle {
+  0% {
+    stroke-dashoffset: 200;
+    transform: scale(0.7);
+    opacity: 0;
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.05);
+  }
   100% {
-    transform: translateX(100%);
+    stroke-dashoffset: 0;
+    transform: scale(1);
+    opacity: 1;
   }
 }
 
-.animate-shimmer {
-  position: relative;
-  overflow: hidden;
+@keyframes checkmark-check {
+  0% {
+    stroke-dashoffset: 100;
+    opacity: 0;
+  }
+  60% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
 }
 
-.animate-shimmer::after {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  transform: translateX(-100%);
-  background-image: linear-gradient(
-    90deg,
-    rgba(255, 255, 255, 0) 0,
-    rgba(255, 255, 255, 0.4) 20%,
-    rgba(255, 255, 255, 0.6) 60%,
-    rgba(255, 255, 255, 0)
-  );
-  animation: shimmer 1.5s infinite;
-  content: '';
+@keyframes pop-in {
+  0% {
+    transform: scale(0.5);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes ripple-pulse {
+  0% {
+    transform: scale(0.95);
+    box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.4);
+  }
+  70% {
+    transform: scale(1);
+    box-shadow: 0 0 0 20px rgba(37, 99, 235, 0);
+  }
+  100% {
+    transform: scale(0.95);
+    box-shadow: 0 0 0 0 rgba(37, 99, 235, 0);
+  }
+}
+
+.animate-pop-in {
+  animation: pop-in 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+}
+
+.animate-checkmark-circle {
+  stroke-dasharray: 200;
+  stroke-dashoffset: 200;
+  animation: checkmark-circle 0.6s cubic-bezier(0.65, 0, 0.45, 1) forwards;
+}
+
+.animate-checkmark-check {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: checkmark-check 0.45s 0.35s cubic-bezier(0.65, 0, 0.45, 1) forwards;
+}
+
+.animate-ripple {
+  animation: ripple-pulse 2s infinite;
 }

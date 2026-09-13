@@ -9,6 +9,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
 import TransactionReceiptModal from '../components/TransactionReceiptModal';
+import PaymentCelebrationModal from '../components/PaymentCelebrationModal';
 
 const CATEGORIES = [
   { id: 'Food', label: 'Food & Dining', icon: Utensils, color: 'text-amber-600 bg-amber-50 border-amber-200' },
@@ -41,6 +42,15 @@ export default function SendMoney() {
   const [errorMessage, setErrorMessage] = useState('');
   const [completedTxn, setCompletedTxn] = useState(null);
   const [simulatedPin, setSimulatedPin] = useState('');
+  const [showReceiptModal, setShowReceiptModal] = useState(false);
+
+  // Google Pay Celebration Animation Modal state
+  const [celebrationState, setCelebrationState] = useState({
+    isOpen: false,
+    status: 'PROCESSING', // 'PROCESSING' | 'SUCCESS' | 'FAILED'
+    txnReference: '',
+    errorMessage: ''
+  });
 
   const quickAmounts = [100, 250, 500, 1000, 2000, 5000];
 
@@ -109,7 +119,7 @@ export default function SendMoney() {
     setStep(2);
   };
 
-  // Submit payment to backend ACID transaction
+  // Submit payment to backend ACID transaction with Google Pay animations
   const handleExecutePayment = async (e) => {
     if (e) e.preventDefault();
     
@@ -121,6 +131,16 @@ export default function SendMoney() {
     setIsProcessing(true);
     setErrorMessage('');
 
+    // Open Google Pay Processing Overlay immediately
+    setCelebrationState({
+      isOpen: true,
+      status: 'PROCESSING',
+      txnReference: '',
+      errorMessage: ''
+    });
+
+    const startTime = Date.now();
+
     try {
       const numAmount = parseFloat(amount);
       const res = await api.post('/transactions', {
@@ -131,13 +151,40 @@ export default function SendMoney() {
         pin: simulatedPin.trim()
       });
 
+      // Ensure at least 800ms of smooth bank authorization animation is experienced
+      const elapsed = Date.now() - startTime;
+      if (elapsed < 800) {
+        await new Promise(r => setTimeout(r, 800 - elapsed));
+      }
+
       if (res.success) {
         setCompletedTxn(res.data);
         await refreshUser(); // refresh balance immediately
-        setStep(4);
+        
+        // Transition to Google Pay Celebratory Green Tick!
+        setCelebrationState({
+          isOpen: true,
+          status: 'SUCCESS',
+          txnReference: res.data.txn_reference,
+          errorMessage: ''
+        });
       }
     } catch (err) {
-      setErrorMessage(err.message || 'Payment execution failed.');
+      const elapsed = Date.now() - startTime;
+      if (elapsed < 600) {
+        await new Promise(r => setTimeout(r, 600 - elapsed));
+      }
+
+      const msg = err.message || 'Payment execution failed.';
+      setErrorMessage(msg);
+      
+      // Transition to Declined Red Shake state
+      setCelebrationState({
+        isOpen: true,
+        status: 'FAILED',
+        txnReference: '',
+        errorMessage: msg
+      });
     } finally {
       setIsProcessing(false);
     }
@@ -505,6 +552,40 @@ export default function SendMoney() {
 
       {/* STEP 4: Payment Completed / Receipt */}
       {step === 4 && completedTxn && (
+        <TransactionReceiptModal
+          transaction={completedTxn}
+          onClose={() => navigate('/')}
+        />
+      )}
+
+      {/* Google Pay Celebration Animation Modal */}
+      <PaymentCelebrationModal
+        isOpen={celebrationState.isOpen}
+        status={celebrationState.status}
+        amount={amount}
+        recipientName={selectedRecipient?.name}
+        recipientUpi={selectedRecipient?.upi_id || recipientQuery}
+        category={category}
+        txnReference={celebrationState.txnReference}
+        errorMessage={celebrationState.errorMessage}
+        onClose={() => {
+          setCelebrationState(prev => ({ ...prev, isOpen: false }));
+          if (celebrationState.status === 'SUCCESS') {
+            navigate('/');
+          }
+        }}
+        onViewReceipt={() => {
+          setCelebrationState(prev => ({ ...prev, isOpen: false }));
+          setShowReceiptModal(true);
+        }}
+        onRetry={() => {
+          setCelebrationState(prev => ({ ...prev, isOpen: false }));
+          setStep(3);
+        }}
+      />
+
+      {/* Transaction Receipt Modal (when user clicks 'View Full Receipt' from celebration modal) */}
+      {showReceiptModal && completedTxn && (
         <TransactionReceiptModal
           transaction={completedTxn}
           onClose={() => navigate('/')}
