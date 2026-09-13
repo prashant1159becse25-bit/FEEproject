@@ -112,6 +112,12 @@ export default function SendMoney() {
   // Submit payment to backend ACID transaction
   const handleExecutePayment = async (e) => {
     if (e) e.preventDefault();
+    
+    if (!simulatedPin || simulatedPin.trim().length < 4) {
+      setErrorMessage('Please enter your 4-digit UPI PIN (Default: 1234).');
+      return;
+    }
+
     setIsProcessing(true);
     setErrorMessage('');
 
@@ -121,7 +127,8 @@ export default function SendMoney() {
         receiver: selectedRecipient.upi_id || recipientQuery,
         amount: numAmount,
         category,
-        description
+        description,
+        pin: simulatedPin.trim()
       });
 
       if (res.success) {
@@ -131,7 +138,6 @@ export default function SendMoney() {
       }
     } catch (err) {
       setErrorMessage(err.message || 'Payment execution failed.');
-      setStep(2); // return to amount step to fix
     } finally {
       setIsProcessing(false);
     }
@@ -430,23 +436,38 @@ export default function SendMoney() {
           </div>
 
           {/* Simulated UPI PIN Input */}
-          <div>
-            <label className="block text-center text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">
-              Enter Simulated UPI PIN (Default: Any 4 Digits)
+          <div className="space-y-2">
+            <label className="block text-center text-xs font-bold uppercase tracking-wider text-slate-700">
+              Enter 4-Digit UPI PIN (Mandatory)
             </label>
             <div className="flex items-center justify-center gap-3">
               <input
                 type="password"
-                maxLength={4}
+                maxLength={6}
                 value={simulatedPin}
-                onChange={(e) => setSimulatedPin(e.target.value)}
+                onChange={(e) => {
+                  setSimulatedPin(e.target.value);
+                  setErrorMessage('');
+                }}
                 placeholder="••••"
-                className="w-36 text-center text-2xl tracking-[0.5em] font-mono py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+                className="w-40 text-center text-2xl tracking-[0.4em] font-mono py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500/30 text-slate-900"
                 autoFocus
+                required
               />
             </div>
-            <div className="text-[11px] text-slate-600 text-center mt-1">
-              (Educational demo: enter 1234 or leave blank to confirm)
+
+            <div className="flex items-center justify-center gap-2 pt-1">
+              <span className="text-[11px] text-slate-500">Demo PIN: <strong>1234</strong></span>
+              <button
+                type="button"
+                onClick={() => {
+                  setSimulatedPin('1234');
+                  setErrorMessage('');
+                }}
+                className="px-2.5 py-0.5 rounded-full bg-blue-50 hover:bg-blue-100 text-blue-700 text-[10px] font-bold transition-colors"
+              >
+                Auto-fill 1234
+              </button>
             </div>
           </div>
 

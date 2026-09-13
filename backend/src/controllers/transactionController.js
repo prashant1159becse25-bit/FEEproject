@@ -7,7 +7,7 @@ const { successResponse, errorResponse } = require('../utils/response');
  */
 async function sendMoney(req, res, next) {
   try {
-    const { receiver, amount, category, description } = req.body;
+    const { receiver, amount, category, description, pin } = req.body;
 
     if (!receiver) {
       return errorResponse(res, 'Receiver UPI ID, phone, or email is required.', 400);
@@ -17,12 +17,17 @@ async function sendMoney(req, res, next) {
       return errorResponse(res, 'Valid payment amount is required.', 400);
     }
 
+    if (!pin || String(pin).trim() === '') {
+      return errorResponse(res, '4-digit UPI PIN is required to authorize payment.', 400);
+    }
+
     const receipt = await executePayment({
       senderId: req.user.user_id,
       receiverIdentifier: receiver,
       amount: parseFloat(amount),
       category: category || 'Other',
-      description: description || ''
+      description: description || '',
+      pin: String(pin).trim()
     });
 
     return successResponse(res, receipt, 'Payment completed successfully!', 201);

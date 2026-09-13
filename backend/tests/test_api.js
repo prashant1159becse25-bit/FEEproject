@@ -127,17 +127,30 @@ async function runTests() {
     });
     const ayushInitialBalance = ayushLogin.body.data.user.balance;
 
+    // Test 7a: Payment with Incorrect PIN Rejection
+    const badPinRes = await request('POST', '/api/transactions', {
+      receiver: 'ayush@smartpay',
+      amount: 100,
+      category: 'Food',
+      pin: '9999' // Incorrect PIN
+    }, {
+      Authorization: `Bearer ${princeToken}`
+    });
+    assert(badPinRes.status === 401, 'Payment with incorrect UPI PIN is rejected with HTTP 401');
+
+    // Test 7b: Payment of ₹500 with Correct PIN
     const paymentAmount = 500.00;
     const paymentRes = await request('POST', '/api/transactions', {
       receiver: 'ayush@smartpay',
       amount: paymentAmount,
       category: 'Food',
-      description: 'Automated Test Lunch'
+      description: 'Automated Test Lunch',
+      pin: '1234'
     }, {
       Authorization: `Bearer ${princeToken}`
     });
 
-    assert(paymentRes.status === 201 && paymentRes.body.data.status === 'SUCCESS', 'Payment of ₹500 processed successfully');
+    assert(paymentRes.status === 201 && paymentRes.body.data.status === 'SUCCESS', 'Payment of ₹500 with correct PIN processed successfully');
 
     // Verify Prince's balance decreased
     const princeBalanceRes = await request('GET', '/api/accounts/balance', null, {
@@ -162,8 +175,9 @@ async function runTests() {
     const balanceBeforeExceed = princeBalanceRes.body.data.balance;
     const exceedRes = await request('POST', '/api/transactions', {
       receiver: 'ayush@smartpay',
-      amount: 99999999.00,
-      category: 'Shopping'
+      amount: 50000.00,
+      category: 'Shopping',
+      pin: '1234'
     }, {
       Authorization: `Bearer ${princeToken}`
     });
@@ -182,7 +196,8 @@ async function runTests() {
     // Test 9: Self-Transfer Prevention
     const selfRes = await request('POST', '/api/transactions', {
       receiver: 'prince@smartpay',
-      amount: 100.00
+      amount: 100.00,
+      pin: '1234'
     }, {
       Authorization: `Bearer ${princeToken}`
     });

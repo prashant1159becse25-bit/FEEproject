@@ -22,14 +22,14 @@ ON DUPLICATE KEY UPDATE `name`=VALUES(`name`);
 -- ---------------------------------------------------------------------
 -- 2. SEED BANK ACCOUNTS
 -- ---------------------------------------------------------------------
-INSERT INTO `bank_accounts` (`account_id`, `user_id`, `bank_name`, `account_number`, `ifsc_code`, `balance`, `is_primary`) VALUES
-(1, 1, 'HDFC Bank', '50100412345678', 'HDFC0000240', 25000.00, 1),
-(2, 2, 'State Bank of India', '30998877665544', 'SBIN0001122', 18500.00, 1),
-(3, 3, 'ICICI Bank', '00040156789012', 'ICIC0000004', 12000.00, 1),
-(4, 4, 'Axis Bank', '91901002345678', 'UTIB0000010', 35000.00, 1),
-(5, 5, 'Kotak Mahindra Bank', '60123456789011', 'KKBK0000958', 15000.00, 1),
-(6, 6, 'SmartPay Reserve Bank', '11112222333344', 'SMPY0000001', 50000.00, 1)
-ON DUPLICATE KEY UPDATE `balance`=VALUES(`balance`);
+INSERT INTO `bank_accounts` (`account_id`, `user_id`, `bank_name`, `account_number`, `ifsc_code`, `balance`, `is_primary`, `upi_pin`) VALUES
+(1, 1, 'HDFC Bank', '50100412345678', 'HDFC0000240', 25000.00, 1, '1234'),
+(2, 2, 'State Bank of India', '30998877665544', 'SBIN0001122', 18500.00, 1, '1234'),
+(3, 3, 'ICICI Bank', '00040156789012', 'ICIC0000004', 12000.00, 1, '1234'),
+(4, 4, 'Axis Bank', '91901002345678', 'UTIB0000010', 35000.00, 1, '1234'),
+(5, 5, 'Kotak Mahindra Bank', '60123456789011', 'KKBK0000958', 15000.00, 1, '1234'),
+(6, 6, 'SmartPay Reserve Bank', '11112222333344', 'SMPY0000001', 50000.00, 1, '1234')
+ON DUPLICATE KEY UPDATE `balance`=VALUES(`balance`), `upi_pin`=VALUES(`upi_pin`);
 
 -- ---------------------------------------------------------------------
 -- 3. SEED CONTACTS

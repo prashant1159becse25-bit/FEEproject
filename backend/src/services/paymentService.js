@@ -1,4 +1,5 @@
 const { pool } = require('../config/db');
+const bcrypt = require('bcryptjs');
 
 /**
  * Execute Atomic Simulated Payment via MySQL ACID Transaction
@@ -9,9 +10,10 @@ const { pool } = require('../config/db');
  * @param {number} params.amount - numeric amount in INR
  * @param {string} params.category - Food, Shopping, Travel, Bills, etc.
  * @param {string} [params.description] - optional payment note
+ * @param {string} [params.pin] - 4-digit UPI PIN or account password
  * @returns {Promise<Object>} Created transaction receipt
  */
-async function executePayment({ senderId, receiverIdentifier, amount, category, description }) {
+async function executePayment({ senderId, receiverIdentifier, amount, category, description, pin }) {
   const numAmount = parseFloat(amount);
   
   // 1. Pre-validation
@@ -23,6 +25,12 @@ async function executePayment({ senderId, receiverIdentifier, amount, category, 
 
   if (numAmount > 100000) {
     const err = new Error('Simulated transaction limit is ₹1,00,000.00 per transfer.');
+    err.status = 400;
+    throw err;
+  }
+
+  if (!pin || String(pin).trim() === '') {
+    const err = new Error('UPI PIN is required to authorize this payment. (Demo PIN: 1234)');
     err.status = 400;
     throw err;
   }
@@ -40,11 +48,12 @@ async function executePayment({ senderId, receiverIdentifier, amount, category, 
     // 2. BEGIN TRANSACTION
     await connection.beginTransaction();
 
-    // 3. Identify and Lock Sender's Primary Bank Account
+    // 3. Identify and Lock Sender's Primary Bank Account along with credentials
     const [senderAccounts] = await connection.query(
-      `SELECT account_id, balance, bank_name, account_number 
-       FROM bank_accounts 
-       WHERE user_id = ? AND is_primary = TRUE 
+      `SELECT b.account_id, b.balance, b.bank_name, b.account_number, b.upi_pin, u.password_hash 
+       FROM bank_accounts b
+       JOIN users u ON b.user_id = u.user_id
+       WHERE b.user_id = ? AND b.is_primary = TRUE 
        FOR UPDATE`,
       [senderId]
     );
@@ -57,6 +66,27 @@ async function executePayment({ senderId, receiverIdentifier, amount, category, 
 
     const senderAccount = senderAccounts[0];
     const currentSenderBalance = parseFloat(senderAccount.balance);
+
+    // 4. Verify UPI PIN (default '1234' or user's password)
+    const suppliedPin = String(pin).trim();
+    const isPinCorrect = (suppliedPin === senderAccount.upi_pin) || 
+                         (await bcrypt.compare(suppliedPin, senderAccount.password_hash));
+
+    if (!isPinCorrect) {
+      // Record failed transaction for security and DBMS audit
+      const now = new Date();
+      const failRef = `TXNFAIL${now.getTime().toString().slice(-8)}`;
+      await connection.query(
+        `INSERT INTO notifications (user_id, title, message, type)
+         VALUES (?, 'Payment Declined', ?, 'PAYMENT_FAILED')`,
+        [senderId, `Simulated transfer of ₹${numAmount.toFixed(2)} was declined due to incorrect UPI PIN.`]
+      );
+      await connection.commit(); // commit notification audit
+
+      const err = new Error('Incorrect UPI PIN. Payment declined. Please enter your 4-digit UPI PIN (Demo PIN: 1234).');
+      err.status = 401;
+      throw err;
+    }
 
     // 4. Check Sufficient Balance
     if (currentSenderBalance < numAmount) {

@@ -77,7 +77,8 @@ export default function ReceiveMoney() {
           receiver: user.upi_id,
           amount: parseFloat(simulatedAmount),
           category: simulatedCategory,
-          description: 'Simulated Incoming Transfer for Viva'
+          description: 'Simulated Incoming Transfer for Viva',
+          pin: '1234'
         })
       });
 

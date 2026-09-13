@@ -65,8 +65,8 @@ async function register(req, res, next) {
     const initialDeposit = 10000.00; // Demo starting balance
 
     await connection.query(
-      `INSERT INTO bank_accounts (user_id, bank_name, account_number, ifsc_code, balance, is_primary)
-       VALUES (?, 'SmartPay Federal Bank', ?, 'SMPY0001001', ?, TRUE)`,
+      `INSERT INTO bank_accounts (user_id, bank_name, account_number, ifsc_code, balance, is_primary, upi_pin)
+       VALUES (?, 'SmartPay Federal Bank', ?, 'SMPY0001001', ?, TRUE, '1234')`,
       [userId, randomAccNum, initialDeposit]
     );
 

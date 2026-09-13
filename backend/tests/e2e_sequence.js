@@ -115,7 +115,8 @@ async function runE2E() {
       receiver: upiB,
       amount: 500,
       category: 'Food',
-      description: 'E2E Pizza Split'
+      description: 'E2E Pizza Split',
+      pin: '1234'
     }, tokenA);
     stepLog(8, `Send ₹500 to User B — Sent to ${upiB}`, sendRes.status === 201 && sendRes.body.success);
     const txnRef = sendRes.body.data.txn_reference;
@@ -180,7 +181,8 @@ async function runE2E() {
     const exceedRes = await request('POST', '/transactions', {
       receiver: upiB,
       amount: excessiveAmount,
-      category: 'Bills'
+      category: 'Bills',
+      pin: '1234'
     }, tokenA);
     stepLog(20, `Try insufficient balance — Attempted ₹${excessiveAmount.toLocaleString('en-IN')} transfer (Available: ₹${currentBalA})`, exceedRes.status === 400 || exceedRes.body.success === false);
 
