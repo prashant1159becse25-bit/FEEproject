@@ -1,0 +1,17 @@
+{
+  "name": "smartpay-workspace",
+  "version": "1.0.0",
+  "description": "SmartPay - AI-Powered Digital Payment Simulator (Full-Stack College Capstone)",
+  "scripts": {
+    "seed": "npm --prefix backend run seed",
+    "test": "npm --prefix backend test",
+    "test:e2e": "npm --prefix backend run test:e2e",
+    "backend": "npm --prefix backend start",
+    "backend:dev": "npm --prefix backend run dev",
+    "frontend": "npm --prefix frontend run dev",
+    "build": "npm --prefix frontend run build"
+  },
+  "keywords": ["fintech", "payment-simulator", "react", "express", "mysql", "ai"],
+  "author": "SmartPay Team",
+  "license": "ISC"
+}
