@@ -3,12 +3,14 @@ import { Link, useNavigate } from 'react-router-dom';
 import { 
   ArrowUpRight, ArrowDownLeft, QrCode, Clock, Eye, EyeOff, 
   BarChart3, ChevronRight, Plus, RefreshCw, Wallet, TrendingUp, 
-  TrendingDown, ShieldCheck, ArrowRight 
+  TrendingDown, ShieldCheck, ArrowRight, Zap, Smartphone, Wifi, Tv 
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
 import TransactionReceiptModal from '../components/TransactionReceiptModal';
 import QRPayModal from '../components/QRPayModal';
+import BillPaymentModal from '../components/BillPaymentModal';
+import PaymentCelebrationModal from '../components/PaymentCelebrationModal';
 
 export default function Dashboard({ onOpenDeposit }) {
   const { user, refreshUser } = useAuth();
@@ -23,6 +25,18 @@ export default function Dashboard({ onOpenDeposit }) {
 
   const [selectedTxn, setSelectedTxn] = useState(null);
   const [showQRScanner, setShowQRScanner] = useState(false);
+  const [showBillModal, setShowBillModal] = useState(false);
+  const [initialBillCategory, setInitialBillCategory] = useState('Electricity');
+  const [celebrationState, setCelebrationState] = useState({
+    isOpen: false,
+    status: 'PROCESSING',
+    txnReference: '',
+    amount: 0,
+    recipientName: '',
+    recipientUpi: '',
+    category: 'Bills',
+    errorMessage: ''
+  });
 
   useEffect(() => {
     fetchDashboardData();
@@ -220,28 +234,95 @@ export default function Dashboard({ onOpenDeposit }) {
           </div>
         </div>
 
-        {/* Net Flow & Analytics Shortcut Card */}
-        <Link 
-          to="/analytics"
-          className="rounded-3xl p-5 bg-gradient-to-br from-blue-900 to-slate-900 text-white shadow-sm flex flex-col justify-between hover:scale-[1.02] transition-transform group"
-        >
+        {/* Bills & Recharges Quick Card (Google Pay Style) */}
+        <div className="rounded-3xl p-5 bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950 text-white shadow-sm flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <BarChart3 className="w-5 h-5 text-blue-400" />
-              <span className="text-xs font-bold uppercase tracking-wider text-blue-200">Financial Insights</span>
+              <div className="w-6 h-6 rounded-lg bg-amber-400/20 text-amber-400 flex items-center justify-center">
+                <Zap className="w-3.5 h-3.5 fill-amber-400" />
+              </div>
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-200">Pay Bills & Recharges</span>
             </div>
-            <span className="text-[10px] bg-blue-500/30 px-2 py-0.5 rounded-full border border-blue-400/30 font-bold">
-              ANALYTICS
+            <span className="text-[10px] bg-amber-400/20 text-amber-300 px-2 py-0.5 rounded-full border border-amber-400/30 font-bold">
+              INSTANT PAY
             </span>
           </div>
-          <p className="text-xs text-blue-100 my-2">
-            Net Cash Flow: <strong className="text-white">₹{((summary?.total_received || 0) - (summary?.total_spent || 0)).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong>
-          </p>
-          <div className="flex items-center gap-1.5 text-xs font-bold text-blue-300 group-hover:translate-x-1 transition-transform">
-            <span>View Expenditure Trends</span>
-            <ArrowRight className="w-3.5 h-3.5" />
+
+          {/* Quick Bill Category Shortcuts */}
+          <div className="grid grid-cols-4 gap-2 my-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                setInitialBillCategory('Electricity');
+                setShowBillModal(true);
+              }}
+              className="flex flex-col items-center gap-1 p-2 rounded-2xl bg-white/10 hover:bg-white/20 transition-all group/btn"
+              title="Pay Electricity Bill"
+            >
+              <div className="w-8 h-8 rounded-xl bg-amber-400/20 text-amber-400 flex items-center justify-center group-hover/btn:scale-110 transition-transform">
+                <Zap className="w-4 h-4" />
+              </div>
+              <span className="text-[10px] font-semibold text-slate-200">Electricity</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setInitialBillCategory('Mobile');
+                setShowBillModal(true);
+              }}
+              className="flex flex-col items-center gap-1 p-2 rounded-2xl bg-white/10 hover:bg-white/20 transition-all group/btn"
+              title="Mobile Recharge"
+            >
+              <div className="w-8 h-8 rounded-xl bg-blue-400/20 text-blue-400 flex items-center justify-center group-hover/btn:scale-110 transition-transform">
+                <Smartphone className="w-4 h-4" />
+              </div>
+              <span className="text-[10px] font-semibold text-slate-200">Mobile</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setInitialBillCategory('Broadband');
+                setShowBillModal(true);
+              }}
+              className="flex flex-col items-center gap-1 p-2 rounded-2xl bg-white/10 hover:bg-white/20 transition-all group/btn"
+              title="Broadband / Wi-Fi Bill"
+            >
+              <div className="w-8 h-8 rounded-xl bg-indigo-400/20 text-indigo-400 flex items-center justify-center group-hover/btn:scale-110 transition-transform">
+                <Wifi className="w-4 h-4" />
+              </div>
+              <span className="text-[10px] font-semibold text-slate-200">Wi-Fi</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setInitialBillCategory('DTH');
+                setShowBillModal(true);
+              }}
+              className="flex flex-col items-center gap-1 p-2 rounded-2xl bg-white/10 hover:bg-white/20 transition-all group/btn"
+              title="DTH / Cable TV"
+            >
+              <div className="w-8 h-8 rounded-xl bg-purple-400/20 text-purple-400 flex items-center justify-center group-hover/btn:scale-110 transition-transform">
+                <Tv className="w-4 h-4" />
+              </div>
+              <span className="text-[10px] font-semibold text-slate-200">DTH TV</span>
+            </button>
           </div>
-        </Link>
+
+          <button
+            type="button"
+            onClick={() => {
+              setInitialBillCategory('Electricity');
+              setShowBillModal(true);
+            }}
+            className="flex items-center justify-between text-xs font-bold text-amber-400 hover:text-amber-300 transition-colors pt-0.5"
+          >
+            <span>More Utilities (Gas, Water, Fees)</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
 
       </div>
 
@@ -350,6 +431,53 @@ export default function Dashboard({ onOpenDeposit }) {
           onClose={() => setShowQRScanner(false)}
         />
       )}
+
+      {/* Bill Payment Modal */}
+      {showBillModal && (
+        <BillPaymentModal
+          isOpen={showBillModal}
+          initialCategory={initialBillCategory}
+          onClose={() => setShowBillModal(false)}
+          onBillSuccess={(txnData) => {
+            setCelebrationState({
+              isOpen: true,
+              status: 'SUCCESS',
+              txnReference: txnData.txn_reference,
+              amount: txnData.amount,
+              recipientName: txnData.receiver?.name || 'SmartPay BillDesk',
+              recipientUpi: 'bills@smartpay',
+              category: 'Bills',
+              errorMessage: ''
+            });
+            fetchDashboardData();
+          }}
+        />
+      )}
+
+      {/* Google Pay Celebration Modal for Bill Payment */}
+      <PaymentCelebrationModal
+        isOpen={celebrationState.isOpen}
+        status={celebrationState.status}
+        amount={celebrationState.amount}
+        recipientName={celebrationState.recipientName}
+        recipientUpi={celebrationState.recipientUpi}
+        category={celebrationState.category}
+        txnReference={celebrationState.txnReference}
+        errorMessage={celebrationState.errorMessage}
+        onClose={() => {
+          setCelebrationState(prev => ({ ...prev, isOpen: false }));
+          fetchDashboardData();
+        }}
+        onViewReceipt={() => {
+          setCelebrationState(prev => ({ ...prev, isOpen: false }));
+          const matchTxn = recentTransactions.find(t => t.txn_reference === celebrationState.txnReference);
+          if (matchTxn) setSelectedTxn(matchTxn);
+        }}
+        onRetry={() => {
+          setCelebrationState(prev => ({ ...prev, isOpen: false }));
+          setShowBillModal(true);
+        }}
+      />
 
     </div>
   );

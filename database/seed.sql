@@ -16,7 +16,8 @@ INSERT INTO `users` (`user_id`, `name`, `email`, `phone`, `upi_id`, `password_ha
 (3, 'Pulkit Mittal', 'pulkit@smartpay.demo', '9876543212', 'pulkit@smartpay', '$2a$10$dYnihGnKfxETg3Yb56o6..BthrpZW.PVYcUai7hHNOVy4UvVD3h7u', 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150', 'user', '2026-08-03 09:15:00'),
 (4, 'Prashant Thakur', 'prashant@smartpay.demo', '9876543213', 'prashant@smartpay', '$2a$10$dYnihGnKfxETg3Yb56o6..BthrpZW.PVYcUai7hHNOVy4UvVD3h7u', 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150', 'user', '2026-08-04 14:20:00'),
 (5, 'Kabir Singh', 'kabir@smartpay.demo', '9876543214', 'kabir@smartpay', '$2a$10$dYnihGnKfxETg3Yb56o6..BthrpZW.PVYcUai7hHNOVy4UvVD3h7u', 'https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?w=150', 'user', '2026-08-05 16:45:00'),
-(6, 'Admin User', 'admin@smartpay.demo', '9876543299', 'admin@smartpay', '$2a$10$dYnihGnKfxETg3Yb56o6..BthrpZW.PVYcUai7hHNOVy4UvVD3h7u', 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=150', 'admin', '2026-08-01 08:00:00')
+(6, 'Admin User', 'admin@smartpay.demo', '9876543299', 'admin@smartpay', '$2a$10$dYnihGnKfxETg3Yb56o6..BthrpZW.PVYcUai7hHNOVy4UvVD3h7u', 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=150', 'admin', '2026-08-01 08:00:00'),
+(7, 'SmartPay BillDesk & Utilities', 'billdesk@smartpay.demo', '9876543298', 'bills@smartpay', '$2a$10$dYnihGnKfxETg3Yb56o6..BthrpZW.PVYcUai7hHNOVy4UvVD3h7u', 'https://images.unsplash.com/photo-1554224155-8d04cb21cd6c?w=150', 'user', '2026-08-01 08:00:00')
 ON DUPLICATE KEY UPDATE `name`=VALUES(`name`);
 
 -- ---------------------------------------------------------------------
@@ -28,7 +29,8 @@ INSERT INTO `bank_accounts` (`account_id`, `user_id`, `bank_name`, `account_numb
 (3, 3, 'ICICI Bank', '00040156789012', 'ICIC0000004', 12000.00, 1, '1234'),
 (4, 4, 'Axis Bank', '91901002345678', 'UTIB0000010', 35000.00, 1, '1234'),
 (5, 5, 'Kotak Mahindra Bank', '60123456789011', 'KKBK0000958', 15000.00, 1, '1234'),
-(6, 6, 'SmartPay Reserve Bank', '11112222333344', 'SMPY0000001', 50000.00, 1, '1234')
+(6, 6, 'SmartPay Reserve Bank', '11112222333344', 'SMPY0000001', 50000.00, 1, '1234'),
+(7, 7, 'SmartPay Utility Clearing Bank', '99990000111122', 'SMPY0000002', 100000.00, 1, '1234')
 ON DUPLICATE KEY UPDATE `balance`=VALUES(`balance`), `upi_pin`=VALUES(`upi_pin`);
 
 -- ---------------------------------------------------------------------
