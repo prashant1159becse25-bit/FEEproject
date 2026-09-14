@@ -2,7 +2,7 @@ import React from 'react';
 import { NavLink } from 'react-router-dom';
 import { 
   Home, Send, QrCode, Receipt, BarChart3, 
-  Sparkles, Users, Bell, User, ShieldCheck, PlusCircle 
+  Users, Bell, User, ShieldCheck, PlusCircle 
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
@@ -15,7 +15,6 @@ export default function Sidebar({ isOpen, onClose, onOpenDeposit }) {
     { to: '/receive', label: 'Receive & QR', icon: QrCode },
     { to: '/transactions', label: 'Transactions', icon: Receipt },
     { to: '/analytics', label: 'Analytics', icon: BarChart3 },
-    { to: '/ai', label: 'SmartPay AI', icon: Sparkles, badge: 'AI' },
     { to: '/contacts', label: 'Contacts', icon: Users },
     { to: '/notifications', label: 'Notifications', icon: Bell },
   ];

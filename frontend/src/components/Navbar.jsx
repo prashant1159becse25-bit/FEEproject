@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { 
-  CreditCard, Bell, Sparkles, User, LogOut, ChevronDown, 
+  CreditCard, Bell, User, LogOut, ChevronDown, 
   RefreshCw, ShieldAlert, ArrowRightLeft, Menu, X 
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -143,15 +143,6 @@ export default function Navbar({ onToggleSidebar, isSidebarOpen }) {
                 <RefreshCw className={`w-3.5 h-3.5 text-slate-600 group-hover:text-blue-600 ${isRefreshing ? 'animate-spin' : ''}`} />
               </div>
             )}
-
-            {/* SmartPay AI Quick Shortcut */}
-            <Link
-              to="/ai"
-              className="relative p-2 rounded-xl text-blue-600 bg-blue-50 hover:bg-blue-100 transition-colors"
-              title="SmartPay AI Assistant"
-            >
-              <Sparkles className="w-5 h-5" />
-            </Link>
 
             {/* Notifications Bell */}
             <Link

@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { 
   ArrowUpRight, ArrowDownLeft, QrCode, Clock, Eye, EyeOff, 
-  Sparkles, ChevronRight, Plus, RefreshCw, Wallet, TrendingUp, 
+  BarChart3, ChevronRight, Plus, RefreshCw, Wallet, TrendingUp, 
   TrendingDown, ShieldCheck, ArrowRight 
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -220,25 +220,25 @@ export default function Dashboard({ onOpenDeposit }) {
           </div>
         </div>
 
-        {/* SmartPay AI Quick Assistant Teaser Card */}
+        {/* Net Flow & Analytics Shortcut Card */}
         <Link 
-          to="/ai"
-          className="rounded-3xl p-5 bg-gradient-to-br from-indigo-900 to-slate-900 text-white shadow-sm flex flex-col justify-between hover:scale-[1.02] transition-transform group"
+          to="/analytics"
+          className="rounded-3xl p-5 bg-gradient-to-br from-blue-900 to-slate-900 text-white shadow-sm flex flex-col justify-between hover:scale-[1.02] transition-transform group"
         >
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-amber-400" />
-              <span className="text-xs font-bold uppercase tracking-wider text-indigo-200">SmartPay AI</span>
+              <BarChart3 className="w-5 h-5 text-blue-400" />
+              <span className="text-xs font-bold uppercase tracking-wider text-blue-200">Financial Insights</span>
             </div>
-            <span className="text-[10px] bg-indigo-500/30 px-2 py-0.5 rounded-full border border-indigo-400/30 font-bold">
-              LIVE SQL
+            <span className="text-[10px] bg-blue-500/30 px-2 py-0.5 rounded-full border border-blue-400/30 font-bold">
+              ANALYTICS
             </span>
           </div>
-          <p className="text-xs text-indigo-100 my-2">
-            Ask: <em>"How much did I spend on Food this month?"</em>
+          <p className="text-xs text-blue-100 my-2">
+            Net Cash Flow: <strong className="text-white">₹{((summary?.total_received || 0) - (summary?.total_spent || 0)).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong>
           </p>
-          <div className="flex items-center gap-1.5 text-xs font-bold text-amber-400 group-hover:translate-x-1 transition-transform">
-            <span>Chat with Assistant</span>
+          <div className="flex items-center gap-1.5 text-xs font-bold text-blue-300 group-hover:translate-x-1 transition-transform">
+            <span>View Expenditure Trends</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </div>
         </Link>
