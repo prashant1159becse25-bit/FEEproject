@@ -5,8 +5,8 @@ const AuthContext = createContext();
 
 export const DEMO_USERS = [
   { name: 'Prince Sharma', email: 'prince@smartpay.demo', upi: 'prince@smartpay', role: 'user', desc: 'Primary Demo User (₹25,000)' },
-  { name: 'Ayush Verma', email: 'ayush@smartpay.demo', upi: 'ayush@smartpay', role: 'user', desc: 'Demo Recipient (₹18,500)' },
-  { name: 'Pulkit Gupta', email: 'pulkit@smartpay.demo', upi: 'pulkit@smartpay', role: 'user', desc: 'Demo Contact (₹12,000)' },
+  { name: 'Ayush Joshi', email: 'ayush@smartpay.demo', upi: 'ayush@smartpay', role: 'user', desc: 'Demo Recipient (₹18,500)' },
+  { name: 'Pulkit Mittal', email: 'pulkit@smartpay.demo', upi: 'pulkit@smartpay', role: 'user', desc: 'Demo Contact (₹12,000)' },
   { name: 'Prashant Thakur', email: 'prashant@smartpay.demo', upi: 'prashant@smartpay', role: 'user', desc: 'High Balance Demo (₹35,000)' },
   { name: 'Kabir Singh', email: 'kabir@smartpay.demo', upi: 'kabir@smartpay', role: 'user', desc: 'Demo Student (₹15,000)' },
   { name: 'Admin User', email: 'admin@smartpay.demo', upi: 'admin@smartpay', role: 'admin', desc: 'Admin Dashboard Access (₹50,000)' }

@@ -12,8 +12,8 @@ USE `smartpay_db`;
 -- ---------------------------------------------------------------------
 INSERT INTO `users` (`user_id`, `name`, `email`, `phone`, `upi_id`, `password_hash`, `profile_image`, `role`, `created_at`) VALUES
 (1, 'Prince Sharma', 'prince@smartpay.demo', '9876543210', 'prince@smartpay', '$2a$10$dYnihGnKfxETg3Yb56o6..BthrpZW.PVYcUai7hHNOVy4UvVD3h7u', 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150', 'user', '2026-08-01 10:00:00'),
-(2, 'Ayush Verma', 'ayush@smartpay.demo', '9876543211', 'ayush@smartpay', '$2a$10$dYnihGnKfxETg3Yb56o6..BthrpZW.PVYcUai7hHNOVy4UvVD3h7u', 'https://images.unsplash.com/photo-1570295999919-56ceb5ecca61?w=150', 'user', '2026-08-02 11:30:00'),
-(3, 'Pulkit Gupta', 'pulkit@smartpay.demo', '9876543212', 'pulkit@smartpay', '$2a$10$dYnihGnKfxETg3Yb56o6..BthrpZW.PVYcUai7hHNOVy4UvVD3h7u', 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150', 'user', '2026-08-03 09:15:00'),
+(2, 'Ayush Joshi', 'ayush@smartpay.demo', '9876543211', 'ayush@smartpay', '$2a$10$dYnihGnKfxETg3Yb56o6..BthrpZW.PVYcUai7hHNOVy4UvVD3h7u', 'https://images.unsplash.com/photo-1570295999919-56ceb5ecca61?w=150', 'user', '2026-08-02 11:30:00'),
+(3, 'Pulkit Mittal', 'pulkit@smartpay.demo', '9876543212', 'pulkit@smartpay', '$2a$10$dYnihGnKfxETg3Yb56o6..BthrpZW.PVYcUai7hHNOVy4UvVD3h7u', 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150', 'user', '2026-08-03 09:15:00'),
 (4, 'Prashant Thakur', 'prashant@smartpay.demo', '9876543213', 'prashant@smartpay', '$2a$10$dYnihGnKfxETg3Yb56o6..BthrpZW.PVYcUai7hHNOVy4UvVD3h7u', 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150', 'user', '2026-08-04 14:20:00'),
 (5, 'Kabir Singh', 'kabir@smartpay.demo', '9876543214', 'kabir@smartpay', '$2a$10$dYnihGnKfxETg3Yb56o6..BthrpZW.PVYcUai7hHNOVy4UvVD3h7u', 'https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?w=150', 'user', '2026-08-05 16:45:00'),
 (6, 'Admin User', 'admin@smartpay.demo', '9876543299', 'admin@smartpay', '$2a$10$dYnihGnKfxETg3Yb56o6..BthrpZW.PVYcUai7hHNOVy4UvVD3h7u', 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=150', 'admin', '2026-08-01 08:00:00')

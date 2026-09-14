@@ -133,8 +133,8 @@ Password: Demo@1234
 | User Name | Email | Phone | UPI ID | Demo Balance | Role | Description |
 |---|---|---|---|---|---|---|
 | **Prince Sharma** | `prince@smartpay.demo` | `9876543210` | `prince@smartpay` | ₹25,000.00 | User | Primary Demo User |
-| **Ayush Verma** | `ayush@smartpay.demo` | `9876543211` | `ayush@smartpay` | ₹18,500.00 | User | Demo Recipient / Friend |
-| **Pulkit Gupta** | `pulkit@smartpay.demo` | `9876543212` | `pulkit@smartpay` | ₹12,000.00 | User | Demo Contact |
+| **Ayush Joshi** | `ayush@smartpay.demo` | `9876543211` | `ayush@smartpay` | ₹18,500.00 | User | Demo Recipient / Friend |
+| **Pulkit Mittal** | `pulkit@smartpay.demo` | `9876543212` | `pulkit@smartpay` | ₹12,000.00 | User | Demo Contact |
 | **Prashant Thakur**| `prashant@smartpay.demo` | `9876543213` | `prashant@smartpay` | ₹35,000.00 | User | High Balance Account |
 | **Kabir Singh** | `kabir@smartpay.demo` | `9876543214` | `kabir@smartpay` | ₹15,000.00 | User | College Project Lead |
 | **Admin User** | `admin@smartpay.demo` | `9876543299` | `admin@smartpay` | ₹50,000.00 | Admin | Full System Oversight |
@@ -254,7 +254,7 @@ Follow this step-by-step sequence during a live viva presentation:
 2. **Verify Live Balance**: Notice the balance of ₹25,000.00. Click the balance pill to see it refresh directly from MySQL.
 3. **Send Money**:
    * Click **Send Money**.
-   * Select **Ayush Verma** (`ayush@smartpay`).
+   * Select **Ayush Joshi** (`ayush@smartpay`).
    * Enter amount: `₹1,500.00`.
    * Select category: **Food & Dining**.
    * Enter note: `Team Lunch Share`.
@@ -263,7 +263,7 @@ Follow this step-by-step sequence during a live viva presentation:
 4. **Verify Balance Deduction**: Return to the dashboard. Prince's balance is now ₹23,500.00.
 5. **Verify Receiver Balance (1-Click Switch)**:
    * Click the **Demo User: Prince** dropdown in the top navigation bar.
-   * Select **Ayush Verma**.
+   * Select **Ayush Joshi**.
    * Verify that Ayush's balance increased from ₹18,500.00 to ₹20,000.00.
    * Check the **Notifications** bell icon to see the "Money Received: ₹1,500.00 from Prince Sharma" alert.
 6. **Query SmartPay AI**:

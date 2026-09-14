@@ -111,7 +111,7 @@ Executes the atomic simulated payment transaction.
     "category": "Food",
     "status": "SUCCESS",
     "sender": { "user_id": 1, "remaining_balance": 24000 },
-    "receiver": { "user_id": 2, "name": "Ayush Verma" }
+    "receiver": { "user_id": 2, "name": "Ayush Joshi" }
   }
 }
 ```
