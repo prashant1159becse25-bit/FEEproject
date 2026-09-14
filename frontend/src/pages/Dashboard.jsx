@@ -234,35 +234,37 @@ export default function Dashboard({ onOpenDeposit }) {
           </div>
         </div>
 
-        {/* Bills & Recharges Quick Card (Google Pay Style) */}
-        <div className="rounded-3xl p-5 bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950 text-white shadow-sm flex flex-col justify-between">
+        {/* Bills & Recharges Card (Clean & Simple) */}
+        <div className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-sm flex flex-col justify-between">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <div className="w-6 h-6 rounded-lg bg-amber-400/20 text-amber-400 flex items-center justify-center">
-                <Zap className="w-3.5 h-3.5 fill-amber-400" />
-              </div>
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-200">Pay Bills & Recharges</span>
-            </div>
-            <span className="text-[10px] bg-amber-400/20 text-amber-300 px-2 py-0.5 rounded-full border border-amber-400/30 font-bold">
-              INSTANT PAY
-            </span>
-          </div>
-
-          {/* Quick Bill Category Shortcuts */}
-          <div className="grid grid-cols-4 gap-2 my-2.5">
+            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Pay Bills</span>
             <button
               type="button"
               onClick={() => {
                 setInitialBillCategory('Electricity');
                 setShowBillModal(true);
               }}
-              className="flex flex-col items-center gap-1 p-2 rounded-2xl bg-white/10 hover:bg-white/20 transition-all group/btn"
+              className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center gap-1"
+            >
+              <span>Explore</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-4 gap-2 my-1">
+            <button
+              type="button"
+              onClick={() => {
+                setInitialBillCategory('Electricity');
+                setShowBillModal(true);
+              }}
+              className="flex flex-col items-center gap-1.5 p-1.5 rounded-2xl hover:bg-amber-50/60 transition-all text-center group/btn"
               title="Pay Electricity Bill"
             >
-              <div className="w-8 h-8 rounded-xl bg-amber-400/20 text-amber-400 flex items-center justify-center group-hover/btn:scale-110 transition-transform">
-                <Zap className="w-4 h-4" />
+              <div className="w-10 h-10 rounded-2xl bg-amber-50 text-amber-600 border border-amber-100 flex items-center justify-center group-hover/btn:scale-105 transition-transform">
+                <Zap className="w-5 h-5" />
               </div>
-              <span className="text-[10px] font-semibold text-slate-200">Electricity</span>
+              <span className="text-[11px] font-semibold text-slate-700">Electricity</span>
             </button>
 
             <button
@@ -271,13 +273,13 @@ export default function Dashboard({ onOpenDeposit }) {
                 setInitialBillCategory('Mobile');
                 setShowBillModal(true);
               }}
-              className="flex flex-col items-center gap-1 p-2 rounded-2xl bg-white/10 hover:bg-white/20 transition-all group/btn"
+              className="flex flex-col items-center gap-1.5 p-1.5 rounded-2xl hover:bg-blue-50/60 transition-all text-center group/btn"
               title="Mobile Recharge"
             >
-              <div className="w-8 h-8 rounded-xl bg-blue-400/20 text-blue-400 flex items-center justify-center group-hover/btn:scale-110 transition-transform">
-                <Smartphone className="w-4 h-4" />
+              <div className="w-10 h-10 rounded-2xl bg-blue-50 text-blue-600 border border-blue-100 flex items-center justify-center group-hover/btn:scale-105 transition-transform">
+                <Smartphone className="w-5 h-5" />
               </div>
-              <span className="text-[10px] font-semibold text-slate-200">Mobile</span>
+              <span className="text-[11px] font-semibold text-slate-700">Mobile</span>
             </button>
 
             <button
@@ -286,13 +288,13 @@ export default function Dashboard({ onOpenDeposit }) {
                 setInitialBillCategory('Broadband');
                 setShowBillModal(true);
               }}
-              className="flex flex-col items-center gap-1 p-2 rounded-2xl bg-white/10 hover:bg-white/20 transition-all group/btn"
-              title="Broadband / Wi-Fi Bill"
+              className="flex flex-col items-center gap-1.5 p-1.5 rounded-2xl hover:bg-indigo-50/60 transition-all text-center group/btn"
+              title="Broadband / Wi-Fi"
             >
-              <div className="w-8 h-8 rounded-xl bg-indigo-400/20 text-indigo-400 flex items-center justify-center group-hover/btn:scale-110 transition-transform">
-                <Wifi className="w-4 h-4" />
+              <div className="w-10 h-10 rounded-2xl bg-indigo-50 text-indigo-600 border border-indigo-100 flex items-center justify-center group-hover/btn:scale-105 transition-transform">
+                <Wifi className="w-5 h-5" />
               </div>
-              <span className="text-[10px] font-semibold text-slate-200">Wi-Fi</span>
+              <span className="text-[11px] font-semibold text-slate-700">Wi-Fi</span>
             </button>
 
             <button
@@ -301,27 +303,15 @@ export default function Dashboard({ onOpenDeposit }) {
                 setInitialBillCategory('DTH');
                 setShowBillModal(true);
               }}
-              className="flex flex-col items-center gap-1 p-2 rounded-2xl bg-white/10 hover:bg-white/20 transition-all group/btn"
-              title="DTH / Cable TV"
+              className="flex flex-col items-center gap-1.5 p-1.5 rounded-2xl hover:bg-purple-50/60 transition-all text-center group/btn"
+              title="DTH TV"
             >
-              <div className="w-8 h-8 rounded-xl bg-purple-400/20 text-purple-400 flex items-center justify-center group-hover/btn:scale-110 transition-transform">
-                <Tv className="w-4 h-4" />
+              <div className="w-10 h-10 rounded-2xl bg-purple-50 text-purple-600 border border-purple-100 flex items-center justify-center group-hover/btn:scale-105 transition-transform">
+                <Tv className="w-5 h-5" />
               </div>
-              <span className="text-[10px] font-semibold text-slate-200">DTH TV</span>
+              <span className="text-[11px] font-semibold text-slate-700">DTH TV</span>
             </button>
           </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              setInitialBillCategory('Electricity');
-              setShowBillModal(true);
-            }}
-            className="flex items-center justify-between text-xs font-bold text-amber-400 hover:text-amber-300 transition-colors pt-0.5"
-          >
-            <span>More Utilities (Gas, Water, Fees)</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
         </div>
 
       </div>
