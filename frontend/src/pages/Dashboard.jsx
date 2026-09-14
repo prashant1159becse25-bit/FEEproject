@@ -12,6 +12,20 @@ import QRPayModal from '../components/QRPayModal';
 import BillPaymentModal from '../components/BillPaymentModal';
 import PaymentCelebrationModal from '../components/PaymentCelebrationModal';
 
+const getContactColor = (name = '') => {
+  const colors = [
+    'from-blue-600 to-indigo-600 text-white',
+    'from-emerald-600 to-teal-600 text-white',
+    'from-purple-600 to-indigo-600 text-white',
+    'from-amber-500 to-orange-600 text-white',
+    'from-rose-500 to-pink-600 text-white',
+    'from-cyan-600 to-blue-600 text-white'
+  ];
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) hash += name.charCodeAt(i);
+  return colors[hash % colors.length];
+};
+
 export default function Dashboard({ onOpenDeposit }) {
   const { user, refreshUser } = useAuth();
   const navigate = useNavigate();
@@ -180,17 +194,9 @@ export default function Dashboard({ onOpenDeposit }) {
               onClick={() => navigate(`/send?receiver=${encodeURIComponent(c.upi_id)}`)}
               className="flex flex-col items-center gap-1.5 flex-shrink-0 group w-16 text-center"
             >
-              {c.profile_image ? (
-                <img
-                  src={c.profile_image}
-                  alt={c.name}
-                  className="w-14 h-14 rounded-full object-cover ring-2 ring-slate-100 group-hover:ring-blue-500 group-hover:scale-105 transition-all shadow-sm"
-                />
-              ) : (
-                <div className="w-14 h-14 rounded-full bg-gradient-to-tr from-slate-700 to-slate-900 text-white font-bold text-base flex items-center justify-center group-hover:ring-2 group-hover:ring-blue-500 group-hover:scale-105 transition-all shadow-sm">
-                  {c.nickname?.charAt(0) || c.name.charAt(0)}
-                </div>
-              )}
+              <div className={`w-14 h-14 rounded-full bg-gradient-to-tr ${getContactColor(c.name)} font-bold text-lg flex items-center justify-center ring-2 ring-slate-100 group-hover:ring-blue-500 group-hover:scale-105 transition-all shadow-sm`}>
+                {(c.nickname || c.name).charAt(0).toUpperCase()}
+              </div>
               <span className="text-[11px] font-semibold text-slate-800 truncate w-full group-hover:text-blue-600">
                 {c.nickname || c.name.split(' ')[0]}
               </span>

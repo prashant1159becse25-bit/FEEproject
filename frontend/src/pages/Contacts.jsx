@@ -7,6 +7,20 @@ import {
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 
+const getContactColor = (name = '') => {
+  const colors = [
+    'from-blue-600 to-indigo-600 text-white',
+    'from-emerald-600 to-teal-600 text-white',
+    'from-purple-600 to-indigo-600 text-white',
+    'from-amber-500 to-orange-600 text-white',
+    'from-rose-500 to-pink-600 text-white',
+    'from-cyan-600 to-blue-600 text-white'
+  ];
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) hash += name.charCodeAt(i);
+  return colors[hash % colors.length];
+};
+
 export default function Contacts() {
   const { user, demoUsers } = useAuth();
   const navigate = useNavigate();
@@ -145,17 +159,9 @@ export default function Contacts() {
                 className="p-4 rounded-2xl border border-slate-200/80 hover:border-blue-400 hover:bg-blue-50/20 transition-all flex items-center justify-between group"
               >
                 <div className="flex items-center gap-3 truncate mr-2">
-                  {c.profile_image ? (
-                    <img
-                      src={c.profile_image}
-                      alt={c.name}
-                      className="w-11 h-11 rounded-full object-cover ring-2 ring-slate-100 flex-shrink-0"
-                    />
-                  ) : (
-                    <div className="w-11 h-11 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-600 text-white font-bold text-sm flex items-center justify-center flex-shrink-0 shadow-sm">
-                      {c.name.charAt(0)}
-                    </div>
-                  )}
+                  <div className={`w-11 h-11 rounded-full bg-gradient-to-tr ${getContactColor(c.name)} font-bold text-sm flex items-center justify-center flex-shrink-0 shadow-sm ring-2 ring-slate-100`}>
+                    {(c.nickname || c.name).charAt(0).toUpperCase()}
+                  </div>
 
                   <div className="truncate">
                     <div className="text-xs sm:text-sm font-bold text-slate-900 truncate">
