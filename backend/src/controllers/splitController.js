@@ -1,4 +1,5 @@
 const { pool } = require('../config/db');
+const bcrypt = require('bcryptjs');
 const { executePayment } = require('../services/paymentService');
 const { successResponse, errorResponse } = require('../utils/response');
 
@@ -9,7 +10,7 @@ async function createSplit(req, res, next) {
   const connection = await pool.getConnection();
   try {
     const creatorId = req.user.user_id;
-    const { title, total_amount, member_ids } = req.body;
+    const { title, total_amount, member_ids, pin } = req.body;
 
     if (!title || String(title).trim() === '') {
       return errorResponse(res, 'Please provide a title or purpose for this bill split.', 400);
@@ -24,6 +25,10 @@ async function createSplit(req, res, next) {
       return errorResponse(res, 'Please select at least one friend to split with.', 400);
     }
 
+    if (!pin || String(pin).trim() === '') {
+      return errorResponse(res, '4-digit UPI PIN is required to authorize this bill split. (Demo PIN: 1234)', 400);
+    }
+
     // Filter out creatorId if mistakenly included in member_ids
     const validMemberIds = [...new Set(member_ids.map(id => parseInt(id, 10)).filter(id => id && id !== creatorId))];
 
@@ -36,6 +41,31 @@ async function createSplit(req, res, next) {
     const perPersonAmount = parseFloat((numTotal / totalPeople).toFixed(2));
 
     await connection.beginTransaction();
+
+    // 0. Verify Creator's UPI PIN
+    const [creatorAccounts] = await connection.query(
+      `SELECT b.account_id, b.balance, b.upi_pin, u.password_hash 
+       FROM bank_accounts b
+       JOIN users u ON b.user_id = u.user_id
+       WHERE b.user_id = ? AND b.is_primary = TRUE 
+       FOR UPDATE`,
+      [creatorId]
+    );
+
+    if (creatorAccounts.length === 0) {
+      await connection.rollback();
+      return errorResponse(res, 'Primary bank account not found.', 404);
+    }
+
+    const creatorAccount = creatorAccounts[0];
+    const suppliedPin = String(pin).trim();
+    const isPinCorrect = (suppliedPin === creatorAccount.upi_pin) || 
+                         (await bcrypt.compare(suppliedPin, creatorAccount.password_hash));
+
+    if (!isPinCorrect) {
+      await connection.rollback();
+      return errorResponse(res, 'Incorrect UPI PIN. Please enter your 4-digit UPI PIN (Demo PIN: 1234).', 401);
+    }
 
     // 1. Insert into bill_splits
     const [splitResult] = await connection.query(
@@ -75,6 +105,14 @@ async function createSplit(req, res, next) {
       );
     }
 
+    // 5. Award a Google Pay Scratch Card to creator for splitting the bill
+    const cashbackVal = Math.floor(Math.random() * 21) + 5; // ₹5 to ₹25
+    const [rewardResult] = await connection.query(
+      `INSERT INTO rewards (user_id, title, amount, is_scratched) 
+       VALUES (?, 'Bill Split Bonus Reward', ?, FALSE)`,
+      [creatorId, cashbackVal]
+    );
+
     await connection.commit();
 
     return successResponse(res, {
@@ -82,7 +120,12 @@ async function createSplit(req, res, next) {
       title: title.trim(),
       total_amount: numTotal,
       per_person_amount: perPersonAmount,
-      total_members: totalPeople
+      total_members: totalPeople,
+      reward: {
+        reward_id: rewardResult.insertId,
+        amount: cashbackVal,
+        title: 'Bill Split Bonus Reward'
+      }
     }, `Split bill "${title}" created successfully! ₹${perPersonAmount.toFixed(2)} requested from each friend.`);
   } catch (error) {
     await connection.rollback();

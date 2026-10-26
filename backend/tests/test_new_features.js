@@ -66,20 +66,36 @@ async function run() {
     if (!payData.success) throw new Error(`Payment failed: ${payData.message}`);
     console.log(`  ✅ PASS: Payment of ₹100 completed. Scratch card awarded: ${payData.data.reward ? `₹${payData.data.reward.amount} card won!` : 'No card'}`);
 
-    // 4. Test Bill Split
+    // 4. Test Bill Split with wrong PIN (should fail)
+    const badSplitRes = await fetch(`${baseUrl}/splits`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({
+        title: 'Capstone Celebration Pizza',
+        total_amount: 600,
+        member_ids: [2, 3],
+        pin: '9999'
+      })
+    });
+    const badSplitData = await badSplitRes.json();
+    if (badSplitData.success) throw new Error('Create split with wrong PIN should have failed');
+    console.log('  ✅ PASS: Create split rejected with wrong UPI PIN');
+
+    // 4b. Test Bill Split with correct PIN (1234)
     const splitRes = await fetch(`${baseUrl}/splits`, {
       method: 'POST',
       headers: authHeaders,
       body: JSON.stringify({
         title: 'Capstone Celebration Pizza',
         total_amount: 600,
-        member_ids: [2, 3] // Ayush (2) and Pulkit (3)
+        member_ids: [2, 3], // Ayush (2) and Pulkit (3)
+        pin: '1234'
       })
     });
     const splitData = await splitRes.json();
     if (!splitData.success) throw new Error(`Create split failed: ${splitData.message}`);
     const splitId = splitData.data.split_id;
-    console.log(`  ✅ PASS: Created bill split #${splitId}: ₹600 split between 3 people (₹${splitData.data.per_person_amount}/person)`);
+    console.log(`  ✅ PASS: Created bill split #${splitId} with valid UPI PIN: ₹600 split between 3 people (₹${splitData.data.per_person_amount}/person)`);
 
     // 5. Fetch Splits
     const getSplitsRes = await fetch(`${baseUrl}/splits`, { headers: authHeaders });

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { 
   Users, IndianRupee, Check, AlertCircle, Plus, 
-  Clock, CheckCircle2, ChevronRight, X, RefreshCw, KeyRound, ShieldCheck
+  Clock, CheckCircle2, ChevronRight, X, RefreshCw, KeyRound, ShieldCheck, Lock
 } from 'lucide-react';
 import api from '../services/api';
 import { playSuccessChime, playErrorChime } from '../utils/audioChimes';
@@ -12,6 +12,7 @@ export default function SplitBillModal({ isOpen, onClose, onSplitCreated }) {
   const [title, setTitle] = useState('');
   const [totalAmount, setTotalAmount] = useState('');
   const [selectedFriends, setSelectedFriends] = useState([]);
+  const [creatorPin, setCreatorPin] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
@@ -101,12 +102,18 @@ export default function SplitBillModal({ isOpen, onClose, onSplitCreated }) {
       return;
     }
 
+    if (!creatorPin || creatorPin.trim().length !== 4) {
+      setErrorMessage('Please enter your 4-digit UPI PIN (Demo: 1234) to authorize.');
+      return;
+    }
+
     setIsSubmitting(true);
     try {
       const res = await api.post('/splits', {
         title: title.trim(),
         total_amount: numTotal,
-        member_ids: selectedFriends
+        member_ids: selectedFriends,
+        pin: creatorPin.trim()
       });
 
       const isSuccess = res.success !== undefined ? res.success : res.data?.success;
@@ -116,6 +123,7 @@ export default function SplitBillModal({ isOpen, onClose, onSplitCreated }) {
         setTitle('');
         setTotalAmount('');
         setSelectedFriends([]);
+        setCreatorPin('');
         fetchSplits();
         if (onSplitCreated) onSplitCreated();
         setTimeout(() => {
@@ -348,6 +356,36 @@ export default function SplitBillModal({ isOpen, onClose, onSplitCreated }) {
               </div>
             </div>
 
+            {/* UPI PIN Authorization Input for Creator */}
+            <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                  <Lock className="w-3.5 h-3.5 text-blue-600" />
+                  <span>Enter 4-Digit UPI PIN to Authorize</span>
+                </label>
+                <div className="flex items-center gap-1 text-[11px] text-slate-500">
+                  <span>Demo: <strong>1234</strong></span>
+                  <button
+                    type="button"
+                    onClick={() => setCreatorPin('1234')}
+                    className="ml-1 px-2 py-0.5 rounded-md bg-blue-100 hover:bg-blue-200 text-blue-700 text-[10px] font-bold transition-colors"
+                  >
+                    Auto-fill
+                  </button>
+                </div>
+              </div>
+
+              <input
+                type="password"
+                maxLength={4}
+                required
+                placeholder="••••"
+                value={creatorPin}
+                onChange={(e) => setCreatorPin(e.target.value.replace(/\D/g, ''))}
+                className="w-full py-2.5 px-3 text-center text-lg font-black tracking-[0.4em] rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-slate-900"
+              />
+            </div>
+
             {/* Error / Success Feedback */}
             {errorMessage && (
               <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-1.5 font-medium">
@@ -508,11 +546,22 @@ export default function SplitBillModal({ isOpen, onClose, onSplitCreated }) {
                   maxLength={4}
                   autoFocus
                   required
-                  placeholder="Enter 4-Digit UPI PIN (1234)"
+                  placeholder="••••"
                   value={pin}
                   onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
-                  className="w-full py-2.5 text-center text-lg font-black tracking-widest rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                  className="w-full py-2.5 text-center text-lg font-black tracking-[0.4em] rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
                 />
+
+                <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-500">
+                  <span>Demo PIN: <strong>1234</strong></span>
+                  <button
+                    type="button"
+                    onClick={() => setPin('1234')}
+                    className="px-2 py-0.5 rounded-md bg-emerald-100 hover:bg-emerald-200 text-emerald-800 text-[10px] font-bold transition-colors"
+                  >
+                    Auto-fill
+                  </button>
+                </div>
 
                 {settleError && (
                   <div className="text-[11px] text-rose-600 font-bold bg-rose-50 p-2 rounded-lg">
