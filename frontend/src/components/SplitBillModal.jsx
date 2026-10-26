@@ -38,8 +38,9 @@ export default function SplitBillModal({ isOpen, onClose, onSplitCreated }) {
   const fetchContacts = async () => {
     try {
       const res = await api.get('/contacts');
-      if (res.data.success && res.data.data.length > 0) {
-        setContacts(res.data.data);
+      const list = res.data || res;
+      if (Array.isArray(list) && list.length > 0) {
+        setContacts(list);
       } else {
         // Fallback demo users if no saved contacts yet
         setContacts([
@@ -59,8 +60,9 @@ export default function SplitBillModal({ isOpen, onClose, onSplitCreated }) {
     try {
       setLoadingSplits(true);
       const res = await api.get('/splits');
-      if (res.data.success) {
-        setSplits(res.data.data);
+      const isSuccess = res.success !== undefined ? res.success : res.data?.success;
+      if (isSuccess || Array.isArray(res.data) || Array.isArray(res)) {
+        setSplits(res.data || res || []);
       }
     } catch (err) {
       console.error('Failed to load splits:', err);
@@ -107,7 +109,8 @@ export default function SplitBillModal({ isOpen, onClose, onSplitCreated }) {
         member_ids: selectedFriends
       });
 
-      if (res.data.success) {
+      const isSuccess = res.success !== undefined ? res.success : res.data?.success;
+      if (isSuccess || res.split_id || res.data?.split_id) {
         playSuccessChime();
         setSuccessMessage(`Split created! ₹${perPersonShare} requested from ${selectedFriends.length} friends.`);
         setTitle('');
@@ -120,7 +123,7 @@ export default function SplitBillModal({ isOpen, onClose, onSplitCreated }) {
         }, 1200);
       }
     } catch (err) {
-      setErrorMessage(err.response?.data?.message || 'Failed to create bill split.');
+      setErrorMessage(err.response?.data?.message || err.message || 'Failed to create bill split.');
       playErrorChime();
     } finally {
       setIsSubmitting(false);
@@ -143,7 +146,8 @@ export default function SplitBillModal({ isOpen, onClose, onSplitCreated }) {
         pin: pin.trim()
       });
 
-      if (res.data.success) {
+      const isSuccess = res.success !== undefined ? res.success : res.data?.success;
+      if (isSuccess || res.has_paid || res.data?.has_paid) {
         playSuccessChime();
         setSettlingSplit(null);
         setPin('');
@@ -151,7 +155,7 @@ export default function SplitBillModal({ isOpen, onClose, onSplitCreated }) {
         if (onSplitCreated) onSplitCreated(); // refresh balance
       }
     } catch (err) {
-      setSettleError(err.response?.data?.message || 'Payment failed. Please check your PIN.');
+      setSettleError(err.response?.data?.message || err.message || 'Payment failed. Please check your PIN.');
       playErrorChime();
     } finally {
       setIsSettling(false);

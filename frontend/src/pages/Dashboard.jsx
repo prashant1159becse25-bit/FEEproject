@@ -547,7 +547,12 @@ export default function Dashboard({ onOpenDeposit }) {
           setShowScratchModal(true);
         }}
         onClose={() => {
+          const earnedReward = celebrationState.reward;
           setCelebrationState(prev => ({ ...prev, isOpen: false }));
+          if (earnedReward) {
+            setInitialRewardId(earnedReward.reward_id);
+            setShowScratchModal(true);
+          }
           fetchDashboardData();
         }}
         onViewReceipt={() => {

@@ -54,6 +54,17 @@ export default function PaymentCelebrationModal({
           colors: ['#2563eb', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899']
         });
       } catch (e) {}
+
+      // 3. Auto-open scratch card after celebratory animation (2.2 seconds)
+      let timer;
+      if (reward && onOpenReward) {
+        timer = setTimeout(() => {
+          onOpenReward(reward);
+        }, 2200);
+      }
+      return () => {
+        if (timer) clearTimeout(timer);
+      };
     }
 
     if (status === 'FAILED') {
@@ -156,6 +167,30 @@ export default function PaymentCelebrationModal({
               </div>
             </div>
 
+            {/* Scratch Card Reward Card if won (Front & Center) */}
+            {reward && (
+              <div
+                onClick={() => onOpenReward && onOpenReward(reward)}
+                className="cursor-pointer group p-3.5 rounded-2xl bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 hover:from-amber-600 hover:to-orange-600 text-white shadow-xl shadow-amber-500/25 flex items-center justify-between border-2 border-yellow-300 transform hover:scale-[1.02] transition-all animate-bounce"
+              >
+                <div className="flex items-center gap-3 text-left">
+                  <div className="w-10 h-10 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center text-yellow-200">
+                    <Gift className="w-6 h-6 stroke-[2.2]" />
+                  </div>
+                  <div>
+                    <div className="text-xs font-black tracking-wide flex items-center gap-1">
+                      <span>YOU WON A SCRATCH CARD!</span>
+                      <Sparkles className="w-3.5 h-3.5 text-yellow-200" />
+                    </div>
+                    <div className="text-[10px] text-amber-100 font-medium">Tap to scratch and claim cashback</div>
+                  </div>
+                </div>
+                <div className="px-3 py-1.5 rounded-xl bg-white text-slate-900 text-xs font-black uppercase tracking-wider shadow-sm">
+                  Scratch
+                </div>
+              </div>
+            )}
+
             {/* Transaction Reference & Timestamp Box */}
             <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-left text-xs space-y-1.5">
               <div className="flex justify-between">
@@ -174,17 +209,6 @@ export default function PaymentCelebrationModal({
               </div>
             </div>
 
-            {/* Scratch Card Reward Banner if won */}
-            {reward && (
-              <button
-                onClick={() => onOpenReward && onOpenReward(reward)}
-                className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 hover:from-amber-600 hover:to-orange-600 text-white font-black text-xs shadow-lg shadow-amber-500/25 flex items-center justify-center gap-2 transform hover:scale-[1.02] transition-all animate-bounce"
-              >
-                <Sparkles className="w-4 h-4 text-yellow-200" />
-                <span>🎉 Scratch Card Won! Tap to Scratch & Win</span>
-              </button>
-            )}
-
             {/* Action Buttons */}
             <div className="space-y-2 pt-1">
               <button
@@ -196,7 +220,13 @@ export default function PaymentCelebrationModal({
               </button>
 
               <button
-                onClick={onClose}
+                onClick={() => {
+                  if (reward && onOpenReward) {
+                    onOpenReward(reward);
+                  } else {
+                    onClose();
+                  }
+                }}
                 className="w-full py-2.5 px-4 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors"
               >
                 Done

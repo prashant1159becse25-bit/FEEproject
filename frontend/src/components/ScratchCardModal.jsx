@@ -25,10 +25,13 @@ export default function ScratchCardModal({ isOpen, onClose, initialRewardId, onR
     try {
       setLoading(true);
       const res = await api.get('/rewards');
-      if (res.data.success) {
-        const list = res.data.data.rewards || [];
+      const payload = res.data?.rewards ? res.data : (res.data || res);
+      const isSuccess = res.success !== undefined ? res.success : res.data?.success;
+
+      if (isSuccess || Array.isArray(payload.rewards)) {
+        const list = payload.rewards || [];
         setRewards(list);
-        setTotalCashback(res.data.data.total_cashback || 0);
+        setTotalCashback(payload.total_cashback || 0);
 
         if (initialRewardId) {
           const match = list.find(r => r.reward_id === initialRewardId);
@@ -166,12 +169,15 @@ export default function ScratchCardModal({ isOpen, onClose, initialRewardId, onR
       try {
         setClaiming(true);
         const res = await api.post(`/rewards/${activeReward.reward_id}/scratch`);
-        if (res.data.success) {
+        const payload = res.data?.reward_id ? res.data : (res.data || res);
+        const isSuccess = res.success !== undefined ? res.success : res.data?.success;
+
+        if (isSuccess || payload.new_balance !== undefined) {
           // Update local state
           setActiveReward(prev => ({ ...prev, is_scratched: true }));
           setRewards(prev => prev.map(r => r.reward_id === activeReward.reward_id ? { ...r, is_scratched: true } : r));
           setTotalCashback(prev => prev + parseFloat(activeReward.amount));
-          if (onRewardClaimed) onRewardClaimed(res.data.data);
+          if (onRewardClaimed) onRewardClaimed(payload);
         }
       } catch (err) {
         console.error('Failed to claim reward:', err);

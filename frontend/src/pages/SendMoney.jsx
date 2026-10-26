@@ -578,8 +578,11 @@ export default function SendMoney() {
           setShowScratchModal(true);
         }}
         onClose={() => {
+          const earnedReward = celebrationState.reward;
           setCelebrationState(prev => ({ ...prev, isOpen: false }));
-          if (celebrationState.status === 'SUCCESS') {
+          if (earnedReward) {
+            setShowScratchModal(true);
+          } else if (celebrationState.status === 'SUCCESS') {
             navigate('/');
           }
         }}

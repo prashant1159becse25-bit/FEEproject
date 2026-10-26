@@ -228,9 +228,9 @@ async function executePayment({ senderId, receiverIdentifier, amount, category, 
       [senderId, receiverUser.user_id, receiverUser.name]
     );
 
-    // 14.5 Award a Google Pay Scratch Card for payments >= ₹50
+    // 14.5 Award a Google Pay Scratch Card for any payment (guaranteed reward)
     let rewardEarned = null;
-    if (numAmount >= 50) {
+    if (numAmount >= 1) {
       const cashbackVal = Math.floor(Math.random() * 21) + 5; // ₹5 to ₹25
       const [rewardResult] = await connection.query(
         `INSERT INTO rewards (user_id, title, amount, is_scratched) 
