@@ -192,6 +192,62 @@ CREATE TABLE `feedback` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------------
+-- Table: REWARDS
+-- Description: Google Pay-style scratch cards and cashback rewards
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `rewards` (
+  `reward_id` INT AUTO_INCREMENT PRIMARY KEY,
+  `user_id` INT NOT NULL,
+  `title` VARCHAR(100) NOT NULL DEFAULT 'SmartPay Scratch Card',
+  `amount` DECIMAL(10, 2) NOT NULL,
+  `is_scratched` BOOLEAN NOT NULL DEFAULT FALSE,
+  `scratched_at` TIMESTAMP NULL,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  
+  CONSTRAINT `fk_rewards_user` FOREIGN KEY (`user_id`)
+    REFERENCES `users` (`user_id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ---------------------------------------------------------------------
+-- Table: BILL_SPLITS
+-- Description: Group bill splitting sessions with friends
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `bill_splits` (
+  `split_id` INT AUTO_INCREMENT PRIMARY KEY,
+  `creator_id` INT NOT NULL,
+  `title` VARCHAR(150) NOT NULL,
+  `total_amount` DECIMAL(12, 2) NOT NULL,
+  `per_person_amount` DECIMAL(12, 2) NOT NULL,
+  `status` ENUM('ACTIVE', 'SETTLED') NOT NULL DEFAULT 'ACTIVE',
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  
+  CONSTRAINT `fk_bill_splits_creator` FOREIGN KEY (`creator_id`)
+    REFERENCES `users` (`user_id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ---------------------------------------------------------------------
+-- Table: BILL_SPLIT_MEMBERS
+-- Description: Individual participant shares and settlement status
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `bill_split_members` (
+  `member_id` INT AUTO_INCREMENT PRIMARY KEY,
+  `split_id` INT NOT NULL,
+  `user_id` INT NOT NULL,
+  `share_amount` DECIMAL(12, 2) NOT NULL,
+  `has_paid` BOOLEAN NOT NULL DEFAULT FALSE,
+  `paid_at` TIMESTAMP NULL,
+  `txn_reference` VARCHAR(64) NULL,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  
+  CONSTRAINT `uq_split_member` UNIQUE (`split_id`, `user_id`),
+  CONSTRAINT `fk_split_members_split` FOREIGN KEY (`split_id`)
+    REFERENCES `bill_splits` (`split_id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_split_members_user` FOREIGN KEY (`user_id`)
+    REFERENCES `users` (`user_id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ---------------------------------------------------------------------
 -- INDEXES FOR OPTIMAL QUERY PERFORMANCE
 -- ---------------------------------------------------------------------
 CREATE INDEX `idx_users_lookup` ON `users` (`phone`, `upi_id`, `email`);

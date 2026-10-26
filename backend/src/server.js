@@ -16,6 +16,8 @@ const analyticsRoutes = require('./routes/analyticsRoutes');
 const aiRoutes = require('./routes/aiRoutes');
 const notificationRoutes = require('./routes/notificationRoutes');
 const adminRoutes = require('./routes/adminRoutes');
+const rewardRoutes = require('./routes/rewardRoutes');
+const splitRoutes = require('./routes/splitRoutes');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -48,7 +50,7 @@ app.get('/api/health', async (req, res) => {
     res.json({
       success: true,
       status: 'UP',
-      app: 'SmartPay AI-Powered Payment Simulator',
+      app: 'SmartPay Digital Payment Simulator & Ledger',
       database: 'Connected (MySQL 8.0)',
       timestamp: rows[0].server_time
     });
@@ -70,6 +72,8 @@ app.use('/api/analytics', analyticsRoutes);
 app.use('/api/ai', aiRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/rewards', rewardRoutes);
+app.use('/api/splits', splitRoutes);
 
 // 404 Route Handler
 app.use('*', (req, res) => {

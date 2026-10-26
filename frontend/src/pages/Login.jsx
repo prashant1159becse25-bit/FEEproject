@@ -48,7 +48,7 @@ export default function Login() {
           SmartPay
         </h2>
         <p className="text-xs text-slate-500 mt-1">
-          AI-Powered Digital Payment Simulator (Educational Project)
+          Digital Payment Simulator (Educational Project)npm 
         </p>
       </div>
 
@@ -56,7 +56,7 @@ export default function Login() {
         <div className="bg-white py-8 px-6 sm:px-8 shadow-xl shadow-slate-200/50 rounded-3xl border border-slate-200/80">
           
           <h3 className="text-base font-bold text-slate-900 mb-1">Sign In to Your Account</h3>
-          <p className="text-xs text-slate-500 mb-5">Access your simulated bank ledger and AI assistant</p>
+          <p className="text-xs text-slate-500 mb-5">Access your simulated bank ledger and transactions</p>
 
           {errorMessage && (
             <div className="mb-5 p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium flex items-center gap-2">

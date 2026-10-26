@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import confetti from 'canvas-confetti';
 import { 
   Check, X, ArrowUpRight, ShieldCheck, Download, 
-  Share2, ArrowRight, RefreshCw, AlertCircle, Eye 
+  Share2, ArrowRight, RefreshCw, AlertCircle, Eye, Gift, Sparkles 
 } from 'lucide-react';
 import { playSuccessChime, playErrorChime } from '../utils/audioChimes';
 
@@ -15,6 +15,8 @@ export default function PaymentCelebrationModal({
   category, 
   txnReference, 
   errorMessage, 
+  reward,
+  onOpenReward,
   onClose, 
   onViewReceipt, 
   onRetry 
@@ -172,14 +174,25 @@ export default function PaymentCelebrationModal({
               </div>
             </div>
 
+            {/* Scratch Card Reward Banner if won */}
+            {reward && (
+              <button
+                onClick={() => onOpenReward && onOpenReward(reward)}
+                className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 hover:from-amber-600 hover:to-orange-600 text-white font-black text-xs shadow-lg shadow-amber-500/25 flex items-center justify-center gap-2 transform hover:scale-[1.02] transition-all animate-bounce"
+              >
+                <Sparkles className="w-4 h-4 text-yellow-200" />
+                <span>🎉 Scratch Card Won! Tap to Scratch & Win</span>
+              </button>
+            )}
+
             {/* Action Buttons */}
             <div className="space-y-2 pt-1">
               <button
                 onClick={onViewReceipt}
                 className="w-full py-3 px-4 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-md shadow-blue-500/20 transition-all flex items-center justify-center gap-2"
               >
-                <Eye className="w-4 h-4" />
-                <span>View Full Receipt</span>
+                <Download className="w-4 h-4" />
+                <span>View & Download Receipt Slip</span>
               </button>
 
               <button

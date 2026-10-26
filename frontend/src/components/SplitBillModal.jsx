@@ -1,0 +1,543 @@
+import React, { useState, useEffect } from 'react';
+import { 
+  Users, IndianRupee, Check, AlertCircle, Plus, 
+  Clock, CheckCircle2, ChevronRight, X, RefreshCw, KeyRound, ShieldCheck
+} from 'lucide-react';
+import api from '../services/api';
+import { playSuccessChime, playErrorChime } from '../utils/audioChimes';
+
+export default function SplitBillModal({ isOpen, onClose, onSplitCreated }) {
+  const [activeTab, setActiveTab] = useState('CREATE'); // 'CREATE' | 'LIST'
+  const [contacts, setContacts] = useState([]);
+  const [title, setTitle] = useState('');
+  const [totalAmount, setTotalAmount] = useState('');
+  const [selectedFriends, setSelectedFriends] = useState([]);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
+  const [successMessage, setSuccessMessage] = useState('');
+
+  // Splits List State
+  const [splits, setSplits] = useState([]);
+  const [loadingSplits, setLoadingSplits] = useState(false);
+
+  // Settlement State (for paying pending share)
+  const [settlingSplit, setSettlingSplit] = useState(null);
+  const [pin, setPin] = useState('');
+  const [isSettling, setIsSettling] = useState(false);
+  const [settleError, setSettleError] = useState('');
+
+  useEffect(() => {
+    if (isOpen) {
+      fetchContacts();
+      fetchSplits();
+      setErrorMessage('');
+      setSuccessMessage('');
+    }
+  }, [isOpen]);
+
+  const fetchContacts = async () => {
+    try {
+      const res = await api.get('/contacts');
+      if (res.data.success && res.data.data.length > 0) {
+        setContacts(res.data.data);
+      } else {
+        // Fallback demo users if no saved contacts yet
+        setContacts([
+          { user_id: 1, name: 'Prince Sharma', upi_id: 'prince@smartpay' },
+          { user_id: 2, name: 'Ayush Joshi', upi_id: 'ayush@smartpay' },
+          { user_id: 3, name: 'Pulkit Mittal', upi_id: 'pulkit@smartpay' },
+          { user_id: 4, name: 'Prashant Thakur', upi_id: 'prashant@smartpay' },
+          { user_id: 5, name: 'Kabir Singh', upi_id: 'kabir@smartpay' }
+        ]);
+      }
+    } catch (err) {
+      console.error('Failed to load contacts:', err);
+    }
+  };
+
+  const fetchSplits = async () => {
+    try {
+      setLoadingSplits(true);
+      const res = await api.get('/splits');
+      if (res.data.success) {
+        setSplits(res.data.data);
+      }
+    } catch (err) {
+      console.error('Failed to load splits:', err);
+    } finally {
+      setLoadingSplits(false);
+    }
+  };
+
+  const toggleFriend = (userId) => {
+    setSelectedFriends(prev => 
+      prev.includes(userId) ? prev.filter(id => id !== userId) : [...prev, userId]
+    );
+  };
+
+  const numTotal = parseFloat(totalAmount) || 0;
+  const totalPeople = selectedFriends.length + 1; // friends + you
+  const perPersonShare = totalPeople > 0 ? (numTotal / totalPeople).toFixed(2) : '0.00';
+
+  const handleCreateSplit = async (e) => {
+    e.preventDefault();
+    setErrorMessage('');
+    setSuccessMessage('');
+
+    if (!title.trim()) {
+      setErrorMessage('Please give this bill split a title (e.g., Pizza Party, Wi-Fi).');
+      return;
+    }
+
+    if (numTotal <= 0) {
+      setErrorMessage('Please enter a valid bill amount.');
+      return;
+    }
+
+    if (selectedFriends.length === 0) {
+      setErrorMessage('Please select at least 1 friend to split with.');
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const res = await api.post('/splits', {
+        title: title.trim(),
+        total_amount: numTotal,
+        member_ids: selectedFriends
+      });
+
+      if (res.data.success) {
+        playSuccessChime();
+        setSuccessMessage(`Split created! ₹${perPersonShare} requested from ${selectedFriends.length} friends.`);
+        setTitle('');
+        setTotalAmount('');
+        setSelectedFriends([]);
+        fetchSplits();
+        if (onSplitCreated) onSplitCreated();
+        setTimeout(() => {
+          setActiveTab('LIST');
+        }, 1200);
+      }
+    } catch (err) {
+      setErrorMessage(err.response?.data?.message || 'Failed to create bill split.');
+      playErrorChime();
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleSettleShare = async (e) => {
+    e.preventDefault();
+    if (!settlingSplit) return;
+    setSettleError('');
+
+    if (!pin || pin.trim().length !== 4) {
+      setSettleError('Please enter your 4-digit UPI PIN (Demo: 1234).');
+      return;
+    }
+
+    setIsSettling(true);
+    try {
+      const res = await api.post(`/splits/${settlingSplit.split_id}/settle`, {
+        pin: pin.trim()
+      });
+
+      if (res.data.success) {
+        playSuccessChime();
+        setSettlingSplit(null);
+        setPin('');
+        fetchSplits();
+        if (onSplitCreated) onSplitCreated(); // refresh balance
+      }
+    } catch (err) {
+      setSettleError(err.response?.data?.message || 'Payment failed. Please check your PIN.');
+      playErrorChime();
+    } finally {
+      setIsSettling(false);
+    }
+  };
+
+  // Helper avatar color
+  const getAvatarColor = (name) => {
+    const colors = [
+      'bg-blue-600', 'bg-emerald-600', 'bg-purple-600', 
+      'bg-amber-600', 'bg-rose-600', 'bg-teal-600'
+    ];
+    let hash = 0;
+    for (let i = 0; i < (name || '').length; i++) hash += name.charCodeAt(i);
+    return colors[hash % colors.length];
+  };
+
+  if (!isOpen) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/70 backdrop-blur-md flex items-center justify-center p-4">
+      <div className="relative w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden animate-pop-in">
+        
+        {/* Header */}
+        <div className="bg-slate-900 text-white p-5 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="w-10 h-10 rounded-2xl bg-blue-600/30 border border-blue-500/40 text-blue-400 flex items-center justify-center">
+              <Users className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-base font-bold">Split with Friends</h2>
+              <p className="text-xs text-slate-400">Equal split calculator & UPI tracker</p>
+            </div>
+          </div>
+          <button
+            onClick={onClose}
+            className="p-1.5 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition-colors"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Tab Switcher */}
+        <div className="flex border-b border-slate-100 bg-slate-50 text-xs font-bold text-slate-600">
+          <button
+            onClick={() => setActiveTab('CREATE')}
+            className={`flex-1 py-3 text-center transition-colors border-b-2 ${
+              activeTab === 'CREATE'
+                ? 'border-blue-600 text-blue-600 bg-white'
+                : 'border-transparent hover:text-slate-900'
+            }`}
+          >
+            + Create New Split
+          </button>
+          <button
+            onClick={() => { setActiveTab('LIST'); fetchSplits(); }}
+            className={`flex-1 py-3 text-center transition-colors border-b-2 flex items-center justify-center gap-1.5 ${
+              activeTab === 'LIST'
+                ? 'border-blue-600 text-blue-600 bg-white'
+                : 'border-transparent hover:text-slate-900'
+            }`}
+          >
+            <span>Active Splits</span>
+            {splits.length > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-blue-100 text-blue-700 font-bold">
+                {splits.length}
+              </span>
+            )}
+          </button>
+        </div>
+
+        {/* ======================================================== */}
+        {/* TAB 1: CREATE NEW SPLIT                                  */}
+        {/* ======================================================== */}
+        {activeTab === 'CREATE' && (
+          <form onSubmit={handleCreateSplit} className="p-6 space-y-4">
+            
+            {/* Quick Chips */}
+            <div className="flex gap-1.5 overflow-x-auto pb-1 scrollbar-thin text-[11px]">
+              {['🍕 Dinner & Drinks', '✈️ Weekend Trip', '🏠 Flat Rent / Bills', '🎬 Movie & Snacks'].map(preset => (
+                <button
+                  type="button"
+                  key={preset}
+                  onClick={() => setTitle(preset.slice(3))}
+                  className="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium whitespace-nowrap transition-colors"
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
+
+            {/* Title & Amount Fields */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Bill Title
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Pizza with Friends"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 font-medium"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Total Bill Amount (₹)
+                </label>
+                <div className="relative">
+                  <span className="absolute left-3.5 top-2.5 text-xs font-bold text-slate-400">₹</span>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="1"
+                    required
+                    placeholder="1200.00"
+                    value={totalAmount}
+                    onChange={(e) => setTotalAmount(e.target.value)}
+                    className="w-full pl-8 pr-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Select Friends */}
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <label className="text-xs font-bold text-slate-700">
+                  Select Friends to Split With
+                </label>
+                <span className="text-[11px] text-blue-600 font-semibold">
+                  {selectedFriends.length} selected
+                </span>
+              </div>
+
+              <div className="max-h-44 overflow-y-auto space-y-1.5 p-2 rounded-2xl border border-slate-200 bg-slate-50/50 scrollbar-thin">
+                {contacts.map((contact) => {
+                  const isChecked = selectedFriends.includes(contact.user_id);
+                  const initial = (contact.name || 'U').charAt(0).toUpperCase();
+
+                  return (
+                    <div
+                      key={contact.user_id}
+                      onClick={() => toggleFriend(contact.user_id)}
+                      className={`flex items-center justify-between p-2 rounded-xl cursor-pointer transition-all ${
+                        isChecked 
+                          ? 'bg-blue-50 border border-blue-200' 
+                          : 'bg-white hover:bg-slate-100 border border-slate-100'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <div className={`w-8 h-8 rounded-full ${getAvatarColor(contact.name)} text-white flex items-center justify-center text-xs font-black shadow-sm`}>
+                          {initial}
+                        </div>
+                        <div>
+                          <div className="text-xs font-bold text-slate-800">{contact.name}</div>
+                          <div className="text-[10px] text-slate-500 font-mono">{contact.upi_id}</div>
+                        </div>
+                      </div>
+
+                      <div className={`w-5 h-5 rounded-lg border flex items-center justify-center transition-colors ${
+                        isChecked 
+                          ? 'bg-blue-600 border-blue-600 text-white' 
+                          : 'border-slate-300 bg-white'
+                      }`}>
+                        {isChecked && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Real-time Calculation Summary Box */}
+            <div className="p-3.5 rounded-2xl bg-blue-50/70 border border-blue-100 flex items-center justify-between">
+              <div>
+                <div className="text-[11px] text-slate-500 font-semibold">
+                  Split between <strong className="text-blue-700">{totalPeople} people</strong> (You + {selectedFriends.length} friends)
+                </div>
+                <div className="text-xs font-medium text-slate-700 mt-0.5">
+                  Your share: <span className="font-bold text-slate-900">₹{perPersonShare}</span> (Marked paid)
+                </div>
+              </div>
+              <div className="text-right">
+                <div className="text-[10px] text-blue-600 uppercase font-bold tracking-wider">Per Person</div>
+                <div className="text-xl font-black text-blue-700">₹{perPersonShare}</div>
+              </div>
+            </div>
+
+            {/* Error / Success Feedback */}
+            {errorMessage && (
+              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-1.5 font-medium">
+                <AlertCircle className="w-4 h-4 text-rose-600 flex-shrink-0" />
+                <span>{errorMessage}</span>
+              </div>
+            )}
+
+            {successMessage && (
+              <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-1.5 font-bold">
+                <Check className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                <span>{successMessage}</span>
+              </div>
+            )}
+
+            {/* Submit Button */}
+            <button
+              type="submit"
+              disabled={isSubmitting || selectedFriends.length === 0 || numTotal <= 0}
+              className="w-full py-3 px-4 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-lg shadow-blue-500/20 transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+            >
+              {isSubmitting ? (
+                <>
+                  <RefreshCw className="w-4 h-4 animate-spin" />
+                  <span>Creating Split Requests...</span>
+                </>
+              ) : (
+                <>
+                  <IndianRupee className="w-4 h-4" />
+                  <span>Create Split & Send Requests</span>
+                </>
+              )}
+            </button>
+          </form>
+        )}
+
+        {/* ======================================================== */}
+        {/* TAB 2: ACTIVE & SETTLED SPLITS LIST                     */}
+        {/* ======================================================== */}
+        {activeTab === 'LIST' && (
+          <div className="p-5 max-h-[460px] overflow-y-auto space-y-3.5 scrollbar-thin">
+            {loadingSplits ? (
+              <div className="py-16 text-center text-slate-400 flex flex-col items-center gap-2">
+                <RefreshCw className="w-6 h-6 animate-spin text-blue-600" />
+                <span className="text-xs font-medium">Loading active splits...</span>
+              </div>
+            ) : splits.length === 0 ? (
+              <div className="py-16 text-center space-y-2">
+                <Users className="w-10 h-10 text-slate-300 mx-auto" />
+                <p className="text-sm font-bold text-slate-700">No Active Bill Splits</p>
+                <p className="text-xs text-slate-500">
+                  Click "Create New Split" above to divide any bill with friends!
+                </p>
+              </div>
+            ) : (
+              splits.map((split) => {
+                const needsMyPayment = split.my_status && !split.my_status.has_paid && !split.is_creator;
+
+                return (
+                  <div
+                    key={split.split_id}
+                    className="p-4 rounded-2xl border border-slate-200 bg-white shadow-sm hover:border-slate-300 transition-all space-y-3"
+                  >
+                    <div className="flex items-start justify-between">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h4 className="text-xs font-extrabold text-slate-900">{split.title}</h4>
+                          <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold ${
+                            split.status === 'SETTLED'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : 'bg-amber-100 text-amber-800'
+                          }`}>
+                            {split.status}
+                          </span>
+                        </div>
+                        <p className="text-[10px] text-slate-500 mt-0.5">
+                          Created by <strong>{split.is_creator ? 'You' : split.creator.name}</strong> • ₹{split.per_person_amount.toFixed(2)}/person
+                        </p>
+                      </div>
+
+                      <div className="text-right">
+                        <div className="text-sm font-black text-slate-900">
+                          ₹{split.total_amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        </div>
+                        <div className="text-[10px] text-slate-400 font-semibold">
+                          {split.paid_count}/{split.members_count} Settled
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Progress Bar */}
+                    <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
+                      <div 
+                        className={`h-full transition-all duration-500 ${
+                          split.status === 'SETTLED' ? 'bg-emerald-500' : 'bg-blue-600'
+                        }`}
+                        style={{ width: `${split.progress_percentage}%` }}
+                      />
+                    </div>
+
+                    {/* Members List */}
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {split.members.map(member => (
+                        <div
+                          key={member.member_id}
+                          className={`text-[10px] px-2 py-1 rounded-xl flex items-center gap-1 font-medium ${
+                            member.has_paid 
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-100' 
+                              : 'bg-amber-50 text-amber-700 border border-amber-100'
+                          }`}
+                        >
+                          <span className={`w-1.5 h-1.5 rounded-full ${member.has_paid ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                          <span>{member.is_creator ? `${member.name} (Creator)` : member.name}</span>
+                          <span className="font-bold">{member.has_paid ? '✓' : 'Pending'}</span>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Settle Action Button for Member who Owes */}
+                    {needsMyPayment && (
+                      <div className="pt-2 border-t border-slate-100">
+                        <button
+                          onClick={() => { setSettlingSplit(split); setPin(''); setSettleError(''); }}
+                          className="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-md shadow-emerald-600/20 transition-all flex items-center justify-center gap-1.5"
+                        >
+                          <IndianRupee className="w-3.5 h-3.5" />
+                          <span>Pay Your Share (₹{split.per_person_amount.toFixed(2)})</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+        )}
+
+        {/* ======================================================== */}
+        {/* MODAL OVERLAY: UPI PIN PROMPT FOR SETTLING SHARE         */}
+        {/* ======================================================== */}
+        {settlingSplit && (
+          <div className="absolute inset-0 z-20 bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-5">
+            <div className="w-full max-w-xs bg-white rounded-3xl p-5 shadow-2xl text-center space-y-4 animate-pop-in">
+              <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-700 mx-auto flex items-center justify-center">
+                <KeyRound className="w-6 h-6 stroke-[2.2]" />
+              </div>
+
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">Authorize Bill Settlement</h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Paying <strong>₹{settlingSplit.per_person_amount.toFixed(2)}</strong> to {settlingSplit.creator.name}
+                </p>
+              </div>
+
+              <form onSubmit={handleSettleShare} className="space-y-3">
+                <input
+                  type="password"
+                  maxLength={4}
+                  autoFocus
+                  required
+                  placeholder="Enter 4-Digit UPI PIN (1234)"
+                  value={pin}
+                  onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
+                  className="w-full py-2.5 text-center text-lg font-black tracking-widest rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                />
+
+                {settleError && (
+                  <div className="text-[11px] text-rose-600 font-bold bg-rose-50 p-2 rounded-lg">
+                    {settleError}
+                  </div>
+                )}
+
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSettlingSplit(null)}
+                    className="flex-1 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSettling || pin.length !== 4}
+                    className="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-md shadow-emerald-600/20 disabled:opacity-50"
+                  >
+                    {isSettling ? 'Paying...' : 'Confirm'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+      </div>
+    </div>
+  );
+}

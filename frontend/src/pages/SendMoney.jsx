@@ -10,6 +10,7 @@ import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
 import TransactionReceiptModal from '../components/TransactionReceiptModal';
 import PaymentCelebrationModal from '../components/PaymentCelebrationModal';
+import ScratchCardModal from '../components/ScratchCardModal';
 
 const CATEGORIES = [
   { id: 'Food', label: 'Food & Dining', icon: Utensils, color: 'text-amber-600 bg-amber-50 border-amber-200' },
@@ -43,13 +44,15 @@ export default function SendMoney() {
   const [completedTxn, setCompletedTxn] = useState(null);
   const [simulatedPin, setSimulatedPin] = useState('');
   const [showReceiptModal, setShowReceiptModal] = useState(false);
+  const [showScratchModal, setShowScratchModal] = useState(false);
 
   // Google Pay Celebration Animation Modal state
   const [celebrationState, setCelebrationState] = useState({
     isOpen: false,
     status: 'PROCESSING', // 'PROCESSING' | 'SUCCESS' | 'FAILED'
     txnReference: '',
-    errorMessage: ''
+    errorMessage: '',
+    reward: null
   });
 
   const quickAmounts = [100, 250, 500, 1000, 2000, 5000];
@@ -166,6 +169,7 @@ export default function SendMoney() {
           isOpen: true,
           status: 'SUCCESS',
           txnReference: res.data.txn_reference,
+          reward: res.data.reward || null,
           errorMessage: ''
         });
       }
@@ -568,6 +572,11 @@ export default function SendMoney() {
         category={category}
         txnReference={celebrationState.txnReference}
         errorMessage={celebrationState.errorMessage}
+        reward={celebrationState.reward}
+        onOpenReward={(reward) => {
+          setCelebrationState(prev => ({ ...prev, isOpen: false }));
+          setShowScratchModal(true);
+        }}
         onClose={() => {
           setCelebrationState(prev => ({ ...prev, isOpen: false }));
           if (celebrationState.status === 'SUCCESS') {
@@ -591,6 +600,17 @@ export default function SendMoney() {
           onClose={() => navigate('/')}
         />
       )}
+
+      {/* Digital Scratch Card Modal */}
+      <ScratchCardModal
+        isOpen={showScratchModal}
+        onClose={() => {
+          setShowScratchModal(false);
+          navigate('/');
+        }}
+        initialRewardId={celebrationState.reward?.reward_id}
+        onRewardClaimed={() => refreshUser()}
+      />
 
     </div>
   );

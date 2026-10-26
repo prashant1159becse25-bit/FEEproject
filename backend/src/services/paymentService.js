@@ -228,6 +228,22 @@ async function executePayment({ senderId, receiverIdentifier, amount, category, 
       [senderId, receiverUser.user_id, receiverUser.name]
     );
 
+    // 14.5 Award a Google Pay Scratch Card for payments >= ₹50
+    let rewardEarned = null;
+    if (numAmount >= 50) {
+      const cashbackVal = Math.floor(Math.random() * 21) + 5; // ₹5 to ₹25
+      const [rewardResult] = await connection.query(
+        `INSERT INTO rewards (user_id, title, amount, is_scratched) 
+         VALUES (?, 'Google Pay Cashback Reward', ?, FALSE)`,
+        [senderId, cashbackVal]
+      );
+      rewardEarned = {
+        reward_id: rewardResult.insertId,
+        amount: cashbackVal,
+        title: 'Google Pay Cashback Reward'
+      };
+    }
+
     // 15. COMMIT TRANSACTION
     await connection.commit();
 
@@ -242,6 +258,7 @@ async function executePayment({ senderId, receiverIdentifier, amount, category, 
       description: description || '',
       status: 'SUCCESS',
       created_at: now.toISOString(),
+      reward: rewardEarned,
       sender: {
         user_id: senderId,
         name: senderName,

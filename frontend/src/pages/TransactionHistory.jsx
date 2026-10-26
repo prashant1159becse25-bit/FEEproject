@@ -210,18 +210,32 @@ export default function TransactionHistory() {
                     </div>
                   </div>
 
-                  <div className="text-right">
-                    <div className={`text-sm sm:text-base font-black ${
-                      isSend ? 'text-slate-900' : 'text-emerald-600'
-                    }`}>
-                      {isSend ? '-' : '+'}₹{t.amount?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  <div className="flex items-center gap-3">
+                    <div className="text-right">
+                      <div className={`text-sm sm:text-base font-black ${
+                        isSend ? 'text-slate-900' : 'text-emerald-600'
+                      }`}>
+                        {isSend ? '-' : '+'}₹{t.amount?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      </div>
+                      <div className="text-[10px] text-slate-500 font-mono">
+                        {t.txn_reference}
+                      </div>
+                      <div className="text-[9px] text-emerald-600 font-bold uppercase tracking-wider">
+                        ✓ SUCCESS
+                      </div>
                     </div>
-                    <div className="text-[10px] text-slate-600 font-mono">
-                      {t.txn_reference}
-                    </div>
-                    <div className="text-[9px] text-emerald-600 font-bold uppercase tracking-wider">
-                      ✓ SUCCESS
-                    </div>
+
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedTxn(t);
+                      }}
+                      className="p-2 rounded-xl text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors"
+                      title="Download / View Slip"
+                    >
+                      <Download className="w-4 h-4" />
+                    </button>
                   </div>
                 </div>
               );

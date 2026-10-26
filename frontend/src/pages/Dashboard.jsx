@@ -3,7 +3,8 @@ import { Link, useNavigate } from 'react-router-dom';
 import { 
   ArrowUpRight, ArrowDownLeft, QrCode, Clock, Eye, EyeOff, 
   BarChart3, ChevronRight, Plus, RefreshCw, Wallet, TrendingUp, 
-  TrendingDown, ShieldCheck, ArrowRight, Zap, Smartphone, Wifi, Tv 
+  TrendingDown, ShieldCheck, ArrowRight, Zap, Smartphone, Wifi, Tv,
+  Gift, Sparkles, Users, Download 
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
@@ -11,6 +12,8 @@ import TransactionReceiptModal from '../components/TransactionReceiptModal';
 import QRPayModal from '../components/QRPayModal';
 import BillPaymentModal from '../components/BillPaymentModal';
 import PaymentCelebrationModal from '../components/PaymentCelebrationModal';
+import ScratchCardModal from '../components/ScratchCardModal';
+import SplitBillModal from '../components/SplitBillModal';
 
 const getContactColor = (name = '') => {
   const colors = [
@@ -41,6 +44,10 @@ export default function Dashboard({ onOpenDeposit }) {
   const [showQRScanner, setShowQRScanner] = useState(false);
   const [showBillModal, setShowBillModal] = useState(false);
   const [initialBillCategory, setInitialBillCategory] = useState('Electricity');
+  const [showScratchModal, setShowScratchModal] = useState(false);
+  const [showSplitModal, setShowSplitModal] = useState(false);
+  const [initialRewardId, setInitialRewardId] = useState(null);
+  const [rewardsSummary, setRewardsSummary] = useState({ total_cashback: 0, unscratched_count: 0 });
   const [celebrationState, setCelebrationState] = useState({
     isOpen: false,
     status: 'PROCESSING',
@@ -49,6 +56,7 @@ export default function Dashboard({ onOpenDeposit }) {
     recipientName: '',
     recipientUpi: '',
     category: 'Bills',
+    reward: null,
     errorMessage: ''
   });
 
@@ -59,15 +67,17 @@ export default function Dashboard({ onOpenDeposit }) {
   const fetchDashboardData = async () => {
     try {
       setLoading(true);
-      const [summaryRes, txnRes, contactsRes] = await Promise.all([
+      const [summaryRes, txnRes, contactsRes, rewardsRes] = await Promise.all([
         api.get('/analytics/summary'),
         api.get('/transactions?limit=6'),
-        api.get('/contacts')
+        api.get('/contacts'),
+        api.get('/rewards').catch(() => ({ success: false }))
       ]);
 
       if (summaryRes.success) setSummary(summaryRes.data);
       if (txnRes.success) setRecentTransactions(txnRes.data.transactions || []);
       if (contactsRes.success) setContacts(contactsRes.data || []);
+      if (rewardsRes?.success) setRewardsSummary(rewardsRes.data);
     } catch (err) {
       console.error('Failed to load dashboard data:', err);
     } finally {
@@ -142,6 +152,28 @@ export default function Dashboard({ onOpenDeposit }) {
             </button>
 
             <button
+              onClick={() => setShowSplitModal(true)}
+              className="flex items-center gap-2 px-4 py-3 rounded-2xl bg-white/15 hover:bg-white/20 text-white text-sm font-semibold backdrop-blur-sm border border-white/10 transition-all hover:scale-105"
+            >
+              <Users className="w-4 h-4" />
+              <span>Split Bill</span>
+            </button>
+
+            <button
+              onClick={() => {
+                setInitialRewardId(null);
+                setShowScratchModal(true);
+              }}
+              className="relative flex items-center gap-2 px-4 py-3 rounded-2xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-500 hover:to-amber-600 text-slate-950 text-sm font-extrabold shadow-lg shadow-amber-400/20 transition-all hover:scale-105"
+            >
+              <Gift className="w-4 h-4 text-slate-950 stroke-[2.5]" />
+              <span>Rewards</span>
+              {rewardsSummary.unscratched_count > 0 && (
+                <span className="w-2.5 h-2.5 rounded-full bg-rose-600 ring-2 ring-white animate-pulse" />
+              )}
+            </button>
+
+            <button
               onClick={() => navigate('/receive')}
               className="flex items-center gap-2 px-4 py-3 rounded-2xl bg-white/15 hover:bg-white/20 text-white text-sm font-semibold backdrop-blur-sm border border-white/10 transition-all hover:scale-105"
             >
@@ -205,8 +237,8 @@ export default function Dashboard({ onOpenDeposit }) {
         </div>
       </div>
 
-      {/* 3. Financial KPI Snapshot & SmartPay AI Banner Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+      {/* 3. Financial KPI Snapshot & SmartPay Rewards Grid */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         
         {/* Total Spent Widget */}
         <div className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-sm flex items-center justify-between">
@@ -257,20 +289,20 @@ export default function Dashboard({ onOpenDeposit }) {
             </button>
           </div>
 
-          <div className="grid grid-cols-4 gap-2 my-1">
+          <div className="grid grid-cols-4 gap-1.5 my-1">
             <button
               type="button"
               onClick={() => {
                 setInitialBillCategory('Electricity');
                 setShowBillModal(true);
               }}
-              className="flex flex-col items-center gap-1.5 p-1.5 rounded-2xl hover:bg-amber-50/60 transition-all text-center group/btn"
+              className="flex flex-col items-center gap-1 p-1 rounded-xl hover:bg-amber-50/60 transition-all text-center group/btn"
               title="Pay Electricity Bill"
             >
-              <div className="w-10 h-10 rounded-2xl bg-amber-50 text-amber-600 border border-amber-100 flex items-center justify-center group-hover/btn:scale-105 transition-transform">
-                <Zap className="w-5 h-5" />
+              <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 border border-amber-100 flex items-center justify-center group-hover/btn:scale-105 transition-transform">
+                <Zap className="w-4 h-4" />
               </div>
-              <span className="text-[11px] font-semibold text-slate-700">Electricity</span>
+              <span className="text-[10px] font-semibold text-slate-700">Electricity</span>
             </button>
 
             <button
@@ -279,13 +311,13 @@ export default function Dashboard({ onOpenDeposit }) {
                 setInitialBillCategory('Mobile');
                 setShowBillModal(true);
               }}
-              className="flex flex-col items-center gap-1.5 p-1.5 rounded-2xl hover:bg-blue-50/60 transition-all text-center group/btn"
+              className="flex flex-col items-center gap-1 p-1 rounded-xl hover:bg-blue-50/60 transition-all text-center group/btn"
               title="Mobile Recharge"
             >
-              <div className="w-10 h-10 rounded-2xl bg-blue-50 text-blue-600 border border-blue-100 flex items-center justify-center group-hover/btn:scale-105 transition-transform">
-                <Smartphone className="w-5 h-5" />
+              <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 border border-blue-100 flex items-center justify-center group-hover/btn:scale-105 transition-transform">
+                <Smartphone className="w-4 h-4" />
               </div>
-              <span className="text-[11px] font-semibold text-slate-700">Mobile</span>
+              <span className="text-[10px] font-semibold text-slate-700">Mobile</span>
             </button>
 
             <button
@@ -294,13 +326,13 @@ export default function Dashboard({ onOpenDeposit }) {
                 setInitialBillCategory('Broadband');
                 setShowBillModal(true);
               }}
-              className="flex flex-col items-center gap-1.5 p-1.5 rounded-2xl hover:bg-indigo-50/60 transition-all text-center group/btn"
+              className="flex flex-col items-center gap-1 p-1 rounded-xl hover:bg-indigo-50/60 transition-all text-center group/btn"
               title="Broadband / Wi-Fi"
             >
-              <div className="w-10 h-10 rounded-2xl bg-indigo-50 text-indigo-600 border border-indigo-100 flex items-center justify-center group-hover/btn:scale-105 transition-transform">
-                <Wifi className="w-5 h-5" />
+              <div className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 flex items-center justify-center group-hover/btn:scale-105 transition-transform">
+                <Wifi className="w-4 h-4" />
               </div>
-              <span className="text-[11px] font-semibold text-slate-700">Wi-Fi</span>
+              <span className="text-[10px] font-semibold text-slate-700">Wi-Fi</span>
             </button>
 
             <button
@@ -309,15 +341,48 @@ export default function Dashboard({ onOpenDeposit }) {
                 setInitialBillCategory('DTH');
                 setShowBillModal(true);
               }}
-              className="flex flex-col items-center gap-1.5 p-1.5 rounded-2xl hover:bg-purple-50/60 transition-all text-center group/btn"
+              className="flex flex-col items-center gap-1 p-1 rounded-xl hover:bg-purple-50/60 transition-all text-center group/btn"
               title="DTH TV"
             >
-              <div className="w-10 h-10 rounded-2xl bg-purple-50 text-purple-600 border border-purple-100 flex items-center justify-center group-hover/btn:scale-105 transition-transform">
-                <Tv className="w-5 h-5" />
+              <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 border border-purple-100 flex items-center justify-center group-hover/btn:scale-105 transition-transform">
+                <Tv className="w-4 h-4" />
               </div>
-              <span className="text-[11px] font-semibold text-slate-700">DTH TV</span>
+              <span className="text-[10px] font-semibold text-slate-700">DTH</span>
             </button>
           </div>
+        </div>
+
+        {/* Google Pay Scratch Card Rewards Card */}
+        <div className="bg-gradient-to-br from-amber-500 via-amber-600 to-orange-600 text-white rounded-3xl p-5 shadow-lg shadow-amber-500/15 flex flex-col justify-between">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-amber-100 uppercase tracking-wider">Rewards</span>
+            <div className="p-1 rounded-lg bg-white/20 backdrop-blur-sm">
+              <Sparkles className="w-3.5 h-3.5 text-amber-200" />
+            </div>
+          </div>
+
+          <div className="my-1.5">
+            <div className="text-2xl font-black text-white tracking-tight">
+              ₹{(rewardsSummary.total_cashback || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+            </div>
+            <p className="text-[11px] text-amber-100 mt-0.5 truncate">
+              {rewardsSummary.unscratched_count > 0 
+                ? `🎁 ${rewardsSummary.unscratched_count} scratch cards waiting!` 
+                : 'Cashback won from SmartPay'}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setInitialRewardId(null);
+              setShowScratchModal(true);
+            }}
+            className="w-full py-2 px-3 rounded-2xl bg-white text-slate-900 text-xs font-black hover:bg-amber-50 transition-all flex items-center justify-center gap-1.5 shadow-sm"
+          >
+            <Gift className="w-3.5 h-3.5 text-amber-600" />
+            <span>{rewardsSummary.unscratched_count > 0 ? 'Scratch & Win' : 'View Rewards'}</span>
+          </button>
         </div>
 
       </div>
@@ -396,15 +461,29 @@ export default function Dashboard({ onOpenDeposit }) {
                     </div>
                   </div>
 
-                  <div className="text-right">
-                    <div className={`text-xs sm:text-sm font-black ${
-                      isSend ? 'text-slate-900' : 'text-emerald-600'
-                    }`}>
-                      {isSend ? '-' : '+'}₹{t.amount?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  <div className="flex items-center gap-2 sm:gap-3">
+                    <div className="text-right">
+                      <div className={`text-xs sm:text-sm font-black ${
+                        isSend ? 'text-slate-900' : 'text-emerald-600'
+                      }`}>
+                        {isSend ? '-' : '+'}₹{t.amount?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      </div>
+                      <div className="text-[10px] text-slate-500 font-mono">
+                        {t.txn_reference}
+                      </div>
                     </div>
-                    <div className="text-[10px] text-slate-600 font-mono">
-                      {t.txn_reference}
-                    </div>
+
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedTxn(t);
+                      }}
+                      className="p-1.5 sm:p-2 rounded-xl text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors"
+                      title="Download / View Slip"
+                    >
+                      <Download className="w-4 h-4" />
+                    </button>
                   </div>
                 </div>
               );
@@ -443,6 +522,7 @@ export default function Dashboard({ onOpenDeposit }) {
               recipientName: txnData.receiver?.name || 'SmartPay BillDesk',
               recipientUpi: 'bills@smartpay',
               category: 'Bills',
+              reward: txnData.reward || null,
               errorMessage: ''
             });
             fetchDashboardData();
@@ -460,6 +540,12 @@ export default function Dashboard({ onOpenDeposit }) {
         category={celebrationState.category}
         txnReference={celebrationState.txnReference}
         errorMessage={celebrationState.errorMessage}
+        reward={celebrationState.reward}
+        onOpenReward={(reward) => {
+          setCelebrationState(prev => ({ ...prev, isOpen: false }));
+          setInitialRewardId(reward.reward_id);
+          setShowScratchModal(true);
+        }}
         onClose={() => {
           setCelebrationState(prev => ({ ...prev, isOpen: false }));
           fetchDashboardData();
@@ -472,6 +558,30 @@ export default function Dashboard({ onOpenDeposit }) {
         onRetry={() => {
           setCelebrationState(prev => ({ ...prev, isOpen: false }));
           setShowBillModal(true);
+        }}
+      />
+
+      {/* Digital Scratch Card Modal */}
+      <ScratchCardModal
+        isOpen={showScratchModal}
+        initialRewardId={initialRewardId}
+        onClose={() => {
+          setShowScratchModal(false);
+          fetchDashboardData();
+        }}
+        onRewardClaimed={() => {
+          refreshUser();
+          fetchDashboardData();
+        }}
+      />
+
+      {/* Split Bill with Friends Modal */}
+      <SplitBillModal
+        isOpen={showSplitModal}
+        onClose={() => setShowSplitModal(false)}
+        onSplitCreated={() => {
+          refreshUser();
+          fetchDashboardData();
         }}
       />
 
