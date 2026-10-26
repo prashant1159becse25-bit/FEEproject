@@ -12,6 +12,7 @@ async function getContacts(req, res, next) {
       `SELECT 
         c.contact_id,
         c.contact_user_id,
+        u.user_id,
         c.nickname,
         c.created_at,
         u.name,

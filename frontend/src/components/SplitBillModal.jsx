@@ -1,14 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import { 
   Users, IndianRupee, Check, AlertCircle, Plus, 
-  Clock, CheckCircle2, ChevronRight, X, RefreshCw, KeyRound, ShieldCheck, Lock
+  Clock, CheckCircle2, ChevronRight, X, RefreshCw, KeyRound, ShieldCheck, Lock, Search
 } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
 import { playSuccessChime, playErrorChime } from '../utils/audioChimes';
 
 export default function SplitBillModal({ isOpen, onClose, onSplitCreated }) {
+  const { user } = useAuth();
   const [activeTab, setActiveTab] = useState('CREATE'); // 'CREATE' | 'LIST'
   const [contacts, setContacts] = useState([]);
+  const [friendSearch, setFriendSearch] = useState('');
   const [title, setTitle] = useState('');
   const [totalAmount, setTotalAmount] = useState('');
   const [selectedFriends, setSelectedFriends] = useState([]);
@@ -33,25 +36,69 @@ export default function SplitBillModal({ isOpen, onClose, onSplitCreated }) {
       fetchSplits();
       setErrorMessage('');
       setSuccessMessage('');
+      setFriendSearch('');
     }
   }, [isOpen]);
 
   const fetchContacts = async () => {
     try {
-      const res = await api.get('/contacts');
-      const list = res.data || res;
-      if (Array.isArray(list) && list.length > 0) {
-        setContacts(list);
-      } else {
-        // Fallback demo users if no saved contacts yet
-        setContacts([
+      // Fetch both saved contacts and all registered peer users
+      const [contactsRes, searchRes] = await Promise.all([
+        api.get('/contacts').catch(() => ({ data: [] })),
+        api.get('/contacts/search').catch(() => ({ data: [] }))
+      ]);
+
+      const saved = contactsRes.data || contactsRes || [];
+      const allPeers = searchRes.data || searchRes || [];
+
+      // Normalize items so each has numeric user_id
+      const map = new Map();
+
+      // Add peer users first
+      if (Array.isArray(allPeers)) {
+        allPeers.forEach(u => {
+          const uid = Number(u.user_id || u.contact_user_id);
+          if (uid && uid !== user?.user_id) {
+            map.set(uid, {
+              user_id: uid,
+              name: u.name,
+              upi_id: u.upi_id || `${u.name?.toLowerCase().replace(/\s+/g, '')}@smartpay`,
+              phone: u.phone
+            });
+          }
+        });
+      }
+
+      // Add or override with saved contacts
+      if (Array.isArray(saved)) {
+        saved.forEach(c => {
+          const uid = Number(c.user_id || c.contact_user_id);
+          if (uid && uid !== user?.user_id) {
+            map.set(uid, {
+              user_id: uid,
+              name: c.name,
+              upi_id: c.upi_id,
+              phone: c.phone
+            });
+          }
+        });
+      }
+
+      // If list is still empty, provide the 5 demo users excluding current user
+      if (map.size === 0) {
+        const demoList = [
           { user_id: 1, name: 'Prince Sharma', upi_id: 'prince@smartpay' },
           { user_id: 2, name: 'Ayush Joshi', upi_id: 'ayush@smartpay' },
           { user_id: 3, name: 'Pulkit Mittal', upi_id: 'pulkit@smartpay' },
           { user_id: 4, name: 'Prashant Thakur', upi_id: 'prashant@smartpay' },
           { user_id: 5, name: 'Kabir Singh', upi_id: 'kabir@smartpay' }
-        ]);
+        ];
+        demoList.forEach(d => {
+          if (d.user_id !== user?.user_id) map.set(d.user_id, d);
+        });
       }
+
+      setContacts(Array.from(map.values()));
     } catch (err) {
       console.error('Failed to load contacts:', err);
     }
@@ -73,10 +120,18 @@ export default function SplitBillModal({ isOpen, onClose, onSplitCreated }) {
   };
 
   const toggleFriend = (userId) => {
+    const id = Number(userId);
+    if (!id) return;
     setSelectedFriends(prev => 
-      prev.includes(userId) ? prev.filter(id => id !== userId) : [...prev, userId]
+      prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
     );
   };
+
+  const filteredContacts = contacts.filter(c => {
+    if (!friendSearch.trim()) return true;
+    const term = friendSearch.toLowerCase().trim();
+    return (c.name || '').toLowerCase().includes(term) || (c.upi_id || '').toLowerCase().includes(term);
+  });
 
   const numTotal = parseFloat(totalAmount) || 0;
   const totalPeople = selectedFriends.length + 1; // friends + you
@@ -293,50 +348,90 @@ export default function SplitBillModal({ isOpen, onClose, onSplitCreated }) {
 
             {/* Select Friends */}
             <div>
-              <div className="flex items-center justify-between mb-2">
+              <div className="flex items-center justify-between mb-1.5">
                 <label className="text-xs font-bold text-slate-700">
                   Select Friends to Split With
                 </label>
-                <span className="text-[11px] text-blue-600 font-semibold">
+                <span className="text-[11px] text-blue-600 font-bold">
                   {selectedFriends.length} selected
                 </span>
               </div>
 
-              <div className="max-h-44 overflow-y-auto space-y-1.5 p-2 rounded-2xl border border-slate-200 bg-slate-50/50 scrollbar-thin">
-                {contacts.map((contact) => {
-                  const isChecked = selectedFriends.includes(contact.user_id);
-                  const initial = (contact.name || 'U').charAt(0).toUpperCase();
+              {/* Selected Friends Chips */}
+              {selectedFriends.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 mb-2 p-2 rounded-xl bg-blue-50/60 border border-blue-100">
+                  {selectedFriends.map((fid) => {
+                    const friend = contacts.find(c => c.user_id === fid);
+                    return (
+                      <button
+                        type="button"
+                        key={fid}
+                        onClick={() => toggleFriend(fid)}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-blue-600 text-white text-[10px] font-bold shadow-sm hover:bg-rose-600 transition-colors"
+                        title="Click to remove"
+                      >
+                        <span>{friend?.name || `Friend #${fid}`}</span>
+                        <X className="w-3 h-3 stroke-[3]" />
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
 
-                  return (
-                    <div
-                      key={contact.user_id}
-                      onClick={() => toggleFriend(contact.user_id)}
-                      className={`flex items-center justify-between p-2 rounded-xl cursor-pointer transition-all ${
-                        isChecked 
-                          ? 'bg-blue-50 border border-blue-200' 
-                          : 'bg-white hover:bg-slate-100 border border-slate-100'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <div className={`w-8 h-8 rounded-full ${getAvatarColor(contact.name)} text-white flex items-center justify-center text-xs font-black shadow-sm`}>
-                          {initial}
+              {/* Search Bar for Friends */}
+              <div className="relative mb-2">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
+                <input
+                  type="text"
+                  placeholder="Search by friend name or UPI ID..."
+                  value={friendSearch}
+                  onChange={(e) => setFriendSearch(e.target.value)}
+                  className="w-full pl-8 pr-3 py-2 text-xs rounded-xl border border-slate-200 bg-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                />
+              </div>
+
+              {/* Friends List */}
+              <div className="max-h-48 overflow-y-auto space-y-1.5 p-2 rounded-2xl border border-slate-200 bg-slate-50/50 scrollbar-thin">
+                {filteredContacts.length === 0 ? (
+                  <div className="py-6 text-center text-xs text-slate-400">
+                    No matching friends found.
+                  </div>
+                ) : (
+                  filteredContacts.map((contact) => {
+                    const isChecked = selectedFriends.includes(contact.user_id);
+                    const initial = (contact.name || 'U').charAt(0).toUpperCase();
+
+                    return (
+                      <div
+                        key={contact.user_id}
+                        onClick={() => toggleFriend(contact.user_id)}
+                        className={`flex items-center justify-between p-2.5 rounded-xl cursor-pointer transition-all ${
+                          isChecked 
+                            ? 'bg-blue-50 border-2 border-blue-500 shadow-sm' 
+                            : 'bg-white hover:bg-slate-100 border border-slate-200/70'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <div className={`w-8 h-8 rounded-full ${getAvatarColor(contact.name)} text-white flex items-center justify-center text-xs font-black shadow-sm`}>
+                            {initial}
+                          </div>
+                          <div>
+                            <div className="text-xs font-bold text-slate-800">{contact.name}</div>
+                            <div className="text-[10px] text-slate-500 font-mono">{contact.upi_id}</div>
+                          </div>
                         </div>
-                        <div>
-                          <div className="text-xs font-bold text-slate-800">{contact.name}</div>
-                          <div className="text-[10px] text-slate-500 font-mono">{contact.upi_id}</div>
+
+                        <div className={`w-5 h-5 rounded-lg border-2 flex items-center justify-center transition-colors ${
+                          isChecked 
+                            ? 'bg-blue-600 border-blue-600 text-white' 
+                            : 'border-slate-300 bg-white'
+                        }`}>
+                          {isChecked && <Check className="w-3.5 h-3.5 stroke-[3]" />}
                         </div>
                       </div>
-
-                      <div className={`w-5 h-5 rounded-lg border flex items-center justify-center transition-colors ${
-                        isChecked 
-                          ? 'bg-blue-600 border-blue-600 text-white' 
-                          : 'border-slate-300 bg-white'
-                      }`}>
-                        {isChecked && <Check className="w-3.5 h-3.5 stroke-[3]" />}
-                      </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })
+                )}
               </div>
             </div>
 
