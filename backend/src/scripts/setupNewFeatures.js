@@ -1,4 +1,5 @@
 const { pool } = require('../config/db');
+const { pickSimulatedRewardAmount } = require('../utils/rewardPool');
 
 async function setupNewFeatures() {
   const connection = await pool.getConnection();
@@ -63,7 +64,7 @@ async function setupNewFeatures() {
         await connection.query(
           `INSERT INTO rewards (user_id, title, amount, is_scratched) 
            VALUES (?, 'Welcome Cashback Reward', ?, FALSE)`,
-          [u.user_id, Math.floor(Math.random() * 21) + 10] // ₹10 - ₹30
+          [u.user_id, pickSimulatedRewardAmount()] // ₹1, ₹2, ₹3, or ₹5
         );
       }
     }

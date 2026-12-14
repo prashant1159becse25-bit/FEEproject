@@ -1,13 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { 
-  Send, Search, Check, AlertCircle, Shield, 
-  ArrowRight, CheckCircle2, UserCheck, Utensils, 
+  Search, AlertCircle, Shield, ArrowRight, Utensils, 
   ShoppingBag, Plane, FileText, Film, GraduationCap, 
   HeartPulse, MoreHorizontal, Lock, ArrowLeft 
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
+import useDebounce from '../hooks/useDebounce';
 import TransactionReceiptModal from '../components/TransactionReceiptModal';
 import PaymentCelebrationModal from '../components/PaymentCelebrationModal';
 import ScratchCardModal from '../components/ScratchCardModal';
@@ -56,41 +56,9 @@ export default function SendMoney() {
   });
 
   const quickAmounts = [100, 250, 500, 1000, 2000, 5000];
+  const debouncedQuery = useDebounce(recipientQuery, 300);
 
-  // Auto-search if URL receiver param exists
-  useEffect(() => {
-    const paramReceiver = searchParams.get('receiver');
-    if (paramReceiver) {
-      setRecipientQuery(paramReceiver);
-      lookupRecipient(paramReceiver);
-    }
-  }, [searchParams]);
-
-  // Recipient search
-  const handleQueryChange = async (e) => {
-    const val = e.target.value;
-    setRecipientQuery(val);
-    setSelectedRecipient(null);
-    setErrorMessage('');
-
-    if (val.trim().length > 0) {
-      setIsSearching(true);
-      try {
-        const res = await api.get(`/contacts/search?q=${encodeURIComponent(val)}`);
-        if (res.success) {
-          setSearchSuggestions(res.data || []);
-        }
-      } catch (err) {
-        // silent fail
-      } finally {
-        setIsSearching(false);
-      }
-    } else {
-      setSearchSuggestions([]);
-    }
-  };
-
-  const lookupRecipient = async (identifier) => {
+  const lookupRecipient = useCallback(async (identifier) => {
     setIsSearching(true);
     setErrorMessage('');
     try {
@@ -107,9 +75,80 @@ export default function SendMoney() {
         });
         setStep(2);
       }
-    } catch (err) {
+    } catch {
       setErrorMessage('Could not find recipient.');
     } finally {
+      setIsSearching(false);
+    }
+  }, []);
+
+  // Auto-search if URL receiver param exists (e.g. from QR Scan-to-Pay)
+  useEffect(() => {
+    const paramReceiver = searchParams.get('receiver');
+    const paramAmount = searchParams.get('amount');
+    const paramNote = searchParams.get('note');
+
+    if (paramAmount && parseFloat(paramAmount) > 0) {
+      setAmount(paramAmount);
+    }
+    if (paramNote) {
+      setDescription(paramNote);
+    }
+    if (paramReceiver) {
+      setRecipientQuery(paramReceiver);
+      lookupRecipient(paramReceiver);
+    }
+  }, [searchParams, lookupRecipient]);
+
+  // Debounced recipient search with request cancellation to avoid race conditions
+  useEffect(() => {
+    const trimmed = debouncedQuery.trim();
+    if (!trimmed || (selectedRecipient && selectedRecipient.upi_id === debouncedQuery)) {
+      setSearchSuggestions([]);
+      setIsSearching(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    let isActive = true;
+
+    async function searchContacts() {
+      setIsSearching(true);
+      try {
+        const res = await api.get(`/contacts/search?q=${encodeURIComponent(trimmed)}`, {
+          signal: controller.signal
+        });
+        if (isActive && !controller.signal.aborted && res.success) {
+          setSearchSuggestions(res.data || []);
+        }
+      } catch (err) {
+        if (err.name === 'CanceledError' || err.code === 'ERR_CANCELED') {
+          return;
+        }
+      } finally {
+        if (isActive && !controller.signal.aborted) {
+          setIsSearching(false);
+        }
+      }
+    }
+
+    searchContacts();
+
+    return () => {
+      isActive = false;
+      controller.abort();
+    };
+  }, [debouncedQuery, selectedRecipient]);
+
+  // Recipient input change handler
+  const handleQueryChange = (e) => {
+    const val = e.target.value;
+    setRecipientQuery(val);
+    setSelectedRecipient(null);
+    setErrorMessage('');
+
+    if (!val.trim()) {
+      setSearchSuggestions([]);
       setIsSearching(false);
     }
   };
@@ -126,8 +165,8 @@ export default function SendMoney() {
   const handleExecutePayment = async (e) => {
     if (e) e.preventDefault();
     
-    if (!simulatedPin || simulatedPin.trim().length < 4) {
-      setErrorMessage('Please enter your 4-digit UPI PIN (Default: 1234).');
+    if (!/^\d{4}$/.test(simulatedPin.trim())) {
+      setErrorMessage('Please enter your 4-digit numeric UPI PIN (Default: 1234).');
       return;
     }
 
@@ -223,7 +262,7 @@ export default function SendMoney() {
 
       {/* Error Alert Box */}
       {errorMessage && (
-        <div className="mb-5 p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-start gap-3 animate-in fade-in">
+        <div className="mb-5 p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-start gap-3 animate-fade-in">
           <AlertCircle className="w-5 h-5 text-rose-600 flex-shrink-0 mt-0.5" />
           <div>
             <div className="font-bold">Payment Error</div>
@@ -284,18 +323,18 @@ export default function SendMoney() {
             </div>
           )}
 
-          {/* Quick Demo Recipients Grid */}
+          {/* Quick SmartPay Recipients Grid */}
           <div className="pt-4 border-t border-slate-100">
             <div className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
-              Quick Demo Users (1-Click Selection)
+              Quick SmartPay Contacts (1-Click Selection)
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {demoUsers
-                .filter(u => u.email !== user?.email)
+                .filter(u => u.upi !== user?.upi_id)
                 .map((u) => (
                   <button
-                    key={u.email}
-                    onClick={() => handleSelectUser({ name: u.name, upi_id: u.upi, phone: 'Demo Phone' })}
+                    key={u.upi}
+                    onClick={() => handleSelectUser({ name: u.name, upi_id: u.upi, phone: 'Verified SmartPay ID' })}
                     className="p-3 text-left rounded-2xl border border-slate-200 hover:border-blue-500 hover:bg-blue-50/40 transition-all flex items-center gap-3 group"
                   >
                     <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-600 text-white font-bold text-xs flex items-center justify-center shadow-sm">
@@ -329,7 +368,7 @@ export default function SendMoney() {
               <div>
                 <div className="text-xs sm:text-sm font-bold text-slate-900 flex items-center gap-1.5">
                   <span>{selectedRecipient.name}</span>
-                  <span className="text-[10px] bg-emerald-100 text-emerald-700 px-1.5 py-0.2 rounded-full font-bold">
+                  <span className="text-[10px] bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded-full font-bold">
                     VERIFIED
                   </span>
                 </div>
@@ -453,7 +492,7 @@ export default function SendMoney() {
 
       {/* STEP 3: Confirm & Authorize Payment (PIN Step) */}
       {step === 3 && selectedRecipient && (
-        <div className="space-y-6 bg-white rounded-3xl p-6 sm:p-7 border border-slate-200/80 shadow-sm animate-in fade-in">
+        <div className="space-y-6 bg-white rounded-3xl p-6 sm:p-7 border border-slate-200/80 shadow-sm animate-fade-in">
           
           <div className="text-center pb-4 border-b border-slate-100">
             <div className="w-14 h-14 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center mx-auto mb-3 shadow-inner">
@@ -494,13 +533,16 @@ export default function SendMoney() {
             <div className="flex items-center justify-center gap-3">
               <input
                 type="password"
-                maxLength={6}
+                inputMode="numeric"
+                pattern="\d{4}"
+                maxLength={4}
                 value={simulatedPin}
                 onChange={(e) => {
-                  setSimulatedPin(e.target.value);
+                  setSimulatedPin(e.target.value.replace(/\D/g, '').slice(0, 4));
                   setErrorMessage('');
                 }}
                 placeholder="••••"
+                aria-label="4-digit UPI PIN"
                 className="w-40 text-center text-2xl tracking-[0.4em] font-mono py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500/30 text-slate-900"
                 autoFocus
                 required
@@ -536,7 +578,7 @@ export default function SendMoney() {
               type="button"
               onClick={handleExecutePayment}
               disabled={isProcessing}
-              className="flex-2 w-full py-3 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-md shadow-emerald-600/20 transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+              className="flex-[2] py-3 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-md shadow-emerald-600/20 transition-all flex items-center justify-center gap-2 disabled:opacity-50"
             >
               {isProcessing ? (
                 <>
@@ -573,7 +615,7 @@ export default function SendMoney() {
         txnReference={celebrationState.txnReference}
         errorMessage={celebrationState.errorMessage}
         reward={celebrationState.reward}
-        onOpenReward={(reward) => {
+        onOpenReward={() => {
           setCelebrationState(prev => ({ ...prev, isOpen: false }));
           setShowScratchModal(true);
         }}

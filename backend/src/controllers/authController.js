@@ -2,7 +2,9 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { pool } = require('../config/db');
 const { successResponse, errorResponse } = require('../utils/response');
-const { JWT_SECRET } = require('../middleware/auth');
+const { getJwtSecret } = require('../middleware/auth');
+const { hashUpiPin } = require('../utils/upiPin');
+const { maskAccountNumber } = require('../utils/masking');
 
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '7d';
 
@@ -12,7 +14,7 @@ const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '7d';
 async function register(req, res, next) {
   const connection = await pool.getConnection();
   try {
-    const { name, email, phone, upi_id, password } = req.body;
+    const { name, email, phone, upi_id, password, upi_pin } = req.body;
 
     // 1. Validation
     if (!name || !email || !phone || !password) {
@@ -45,9 +47,11 @@ async function register(req, res, next) {
       return errorResponse(res, 'This UPI ID is already taken.', 409);
     }
 
-    // 3. Hash Password
+    // 3. Hash Password and Initial UPI PIN
     const saltRounds = 10;
     const passwordHash = await bcrypt.hash(password, saltRounds);
+    const initialPin = (upi_pin && String(upi_pin).trim()) ? String(upi_pin).trim() : '1234';
+    const upiPinHash = await hashUpiPin(initialPin);
 
     // 4. Start Transaction to atomically create user, bank account, and welcome note
     await connection.beginTransaction();
@@ -66,8 +70,8 @@ async function register(req, res, next) {
 
     await connection.query(
       `INSERT INTO bank_accounts (user_id, bank_name, account_number, ifsc_code, balance, is_primary, upi_pin)
-       VALUES (?, 'SmartPay Federal Bank', ?, 'SMPY0001001', ?, TRUE, '1234')`,
-      [userId, randomAccNum, initialDeposit]
+       VALUES (?, 'SmartPay Federal Bank', ?, 'SMPY0001001', ?, TRUE, ?)`,
+      [userId, randomAccNum, initialDeposit, upiPinHash]
     );
 
     await connection.query(
@@ -81,7 +85,7 @@ async function register(req, res, next) {
     // 5. Generate JWT Token
     const token = jwt.sign(
       { user_id: userId, email: email.trim().toLowerCase(), role: 'user' },
-      JWT_SECRET,
+      getJwtSecret(),
       { expiresIn: JWT_EXPIRES_IN }
     );
 
@@ -143,9 +147,11 @@ async function login(req, res, next) {
     // Generate JWT Token
     const token = jwt.sign(
       { user_id: user.user_id, email: user.email, role: user.role },
-      JWT_SECRET,
+      getJwtSecret(),
       { expiresIn: JWT_EXPIRES_IN }
     );
+
+    const maskedAccount = user.account_number ? maskAccountNumber(user.account_number) : null;
 
     return successResponse(res, {
       token,
@@ -159,7 +165,8 @@ async function login(req, res, next) {
         role: user.role,
         balance: parseFloat(user.balance || 0),
         bank_name: user.bank_name,
-        account_number: user.account_number
+        account_number: maskedAccount,
+        masked_account_number: maskedAccount
       }
     }, 'Logged in successfully!');
   } catch (error) {
@@ -186,6 +193,7 @@ async function getMe(req, res, next) {
     }
 
     const user = users[0];
+    const maskedAccount = user.account_number ? maskAccountNumber(user.account_number) : null;
     return successResponse(res, {
       user_id: user.user_id,
       name: user.name,
@@ -199,7 +207,8 @@ async function getMe(req, res, next) {
         account_id: user.account_id,
         balance: parseFloat(user.balance || 0),
         bank_name: user.bank_name,
-        account_number: user.account_number,
+        account_number: maskedAccount,
+        masked_account_number: maskedAccount,
         ifsc_code: user.ifsc_code
       }
     });

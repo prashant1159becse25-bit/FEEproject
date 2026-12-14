@@ -1,11 +1,10 @@
-# SmartPay — AI-Powered Digital Payment Simulator
+# SmartPay — Digital Payment Simulator & ACID Transaction System
 
 [![Status: Fully Functional](https://img.shields.io/badge/Status-Fully%20Functional-emerald.svg)](https://github.com/)
 [![Stack: React + Node.js + MySQL](https://img.shields.io/badge/Stack-React%20%7C%20Node.js%20%7C%20MySQL-blue.svg)](https://github.com/)
 [![Database: ACID Transactions](https://img.shields.io/badge/Database-ACID%20Row%20Locking-purple.svg)](https://github.com/)
-[![AI: Grounded LLM Assistant](https://img.shields.io/badge/AI-Grounded%20Financial%20Assistant-amber.svg)](https://github.com/)
 
-SmartPay is a **Google Pay–inspired educational digital payment simulator** featuring an integrated AI financial assistant. Built as a comprehensive full-stack college capstone and viva demonstration, it bridges **Frontend Engineering (FEE)**, **Database Management Systems (DBMS)**, **REST APIs**, **Relational Database Design**, **ACID Transactions with Row Locking**, and **Secure Data-Grounded AI**.
+SmartPay is a **Google Pay–inspired educational digital payment and banking simulator**. Built as a comprehensive full-stack college capstone and viva demonstration, it bridges **Frontend Engineering (FEE)**, **Database Management Systems (DBMS)**, **REST APIs**, **Relational Database Design**, and **ACID Transactions with Row Locking**.
 
 > [!IMPORTANT]
 > **Educational Simulation Notice**: SmartPay is strictly an educational simulator. It operates on simulated digital funds stored in a local MySQL relational database. It does **NOT** connect to real bank accounts, real UPI networks, payment gateways, or real money.
@@ -22,58 +21,58 @@ SmartPay is a **Google Pay–inspired educational digital payment simulator** fe
 6. [Demo Accounts & Credentials](#6-demo-accounts--credentials)
 7. [Installation & Setup Guide](#7-installation--setup-guide)
 8. [Running Automated Tests](#8-running-automated-tests)
-9. [AI Assistant Grounding & Configuration](#9-ai-assistant-grounding--configuration)
-10. [End-to-End Evaluation Walkthrough](#10-end-to-end-evaluation-walkthrough)
-11. [Security Architecture](#11-security-architecture)
-12. [Project Directory Structure](#12-project-directory-structure)
+9. [End-to-End Evaluation Walkthrough](#9-end-to-end-evaluation-walkthrough)
+10. [Security Architecture](#10-security-architecture)
+11. [Project Directory Structure](#11-project-directory-structure)
 
 ---
 
 ## 1. Project Overview & Key Features
 
 * **Google Pay–Inspired Fintech UI**: Card-based layouts, live balance pill, recent contact avatars, category badges, and responsive design for desktop, tablet, and mobile.
-* **ACID Payment Transaction Engine**: Real transactional balance deduction and credit executed via MySQL `BEGIN TRANSACTION`, `SELECT ... FOR UPDATE` (pessimistic row locking), `COMMIT`, and automatic `ROLLBACK` on errors.
-* **Dynamic QR Code Payments**: Generate standards-compliant UPI QR codes, simulate scanning recipient QR codes, and trigger transfers.
-* **Printable & Downloadable Digital Receipts**: High-polish receipt modal with transaction reference, status checkmark, timestamps, counterparty bank details, and image export (`html2canvas`).
-* **Financial Analytics Dashboard**: Aggregate calculations from MySQL (`SUM`, `COUNT`, `GROUP BY`, `DATE_FORMAT`) visualized using Recharts (category doughnut, monthly trend bars, and net flow KPIs).
-* **SmartPay AI Financial Assistant**: Conversational advisor grounded in live MySQL data that accurately answers questions (e.g., *"How much did I spend on Food?"*, *"What was my biggest expense?"*). Features an automated fallback engine so it works out of the box even without an external API key.
-* **Natural-Language Transaction Search**: Translates user phrases (e.g., *"payments above ₹1,000"*, *"food expenses to Ayush"*) into safe, parameterized SQL queries.
-* **Notification System**: Instant credit/debit alerts, unread counter badges, and mark-as-read actions.
-* **Admin Oversight Panel**: System-wide KPIs, total money moved, success/failure rates, and safe account monitoring.
-* **1-Click Demo User Switcher**: Easily switch between demo identities (`Prince`, `Ayush`, `Pulkit`, `Prashant`, `Kabir`, `Admin`) for seamless viva evaluations.
+* **ACID Payment Transaction Engine**: Simulated transactional balance deduction and credit executed via MySQL `BEGIN TRANSACTION`, deterministic ascending `account_id` row locking (`SELECT ... FOR UPDATE`) for deadlock prevention, `COMMIT`, and automatic `ROLLBACK` on errors, protected by 4-digit UPI PIN authorization.
+* **QR Scan-to-Pay**: Generate `upi://pay` / `smartpay://pay` QR payloads with optional requested amounts, scan/decode via camera or uploaded QR image (Chromium `BarcodeDetector` API where supported) or paste/quick-scan payloads, verify recipients against the backend, and complete PIN-authorized simulated transfers.
+* **Simulated Multi-Bank Account Management (Add Bank)**: Link multiple simulated bank accounts (bank name, holder name, 9–18 digit account number, 11-character IFSC), view masked account numbers (`•••• •••• XXXX`), switch primary accounts, and safely remove eligible non-primary zero-balance accounts.
+* **SmartPay Vault (*Save Today. Achieve Tomorrow.*)**: Create simulated savings goals with target amounts and optional target dates, lock funds from your available bank balance using MySQL `FOR UPDATE` row locks (making locked savings unspendable in normal transfers), withdraw funds back safely, track vault audit transactions, and celebrate completed goals.
+* **Simulated Scratch Card Rewards (₹1–₹5)**: Earn and scratch digital cashback cards worth ₹1, ₹2, ₹3, or ₹5 (capped at ₹5) with single-claim ACID crediting to bank balance and transaction history.
+* **Bill Splitting**: Create group split bills and settle individual shares atomically with UPI PIN verification.
+* **Printable & Downloadable Digital Receipts**: High-polish receipt modal with transaction reference, status checkmark, timestamps, counterparty bank details, print stylesheet, and PNG export (`html2canvas`).
+* **Financial Analytics**: Aggregate calculations from MySQL (`SUM`, `COUNT`, `GROUP BY`, `DATE_FORMAT`) visualized using Recharts (category pie chart, monthly trend bars, net cashflow KPIs).
+* **Notification System**: Instant credit/debit/security alerts, unread counter badges, and mark-as-read actions.
+* **Admin Oversight Panel**: System-wide KPIs, total volume moved, success/failure rates, and masked user balance monitoring.
+* **1-Click Demo User Switcher**: Switch between `@smartpay` demo identities (`Prince`, `Ayush`, `Pulkit`, `Prashant`, `Kabir`, `Admin`) for seamless viva evaluations.
 
 ---
 
 ## 2. Demonstrated Academic Concepts
 
 ### Frontend Engineering (FEE)
-* Component-driven React 18 architecture with custom React Hooks.
-* Context API (`AuthContext`) for centralized state management and session synchronization.
-* Responsive Tailwind CSS styling with mobile navigation drawers and smooth animations.
+* Component-driven React 19 architecture with custom React Hooks and route-level lazy loading (`React.lazy` / `Suspense`).
+* Context API (`AuthContext` and `ToastContext`) for centralized authentication synchronization and accessible toast notifications.
+* Responsive Tailwind CSS styling with mobile navigation drawers, modal accessibility (`Escape` key / `role="dialog"`), and print styles.
 * Interactive data visualization using Recharts.
-* Error boundaries, toast messages, and optimistic UI updates.
+* Automated component and workflow unit tests with Vitest and React Testing Library.
 
 ### Database Management Systems (DBMS)
-* **3NF Relational Normalization**: Distinct entities for `users`, `bank_accounts`, `transactions`, `contacts`, `notifications`, `ai_conversations`, and `feedback`.
-* **Data Integrity Constraints**: `CHECK (balance >= 0)`, `CHECK (amount > 0)`, `UNIQUE` constraints on email, phone, UPI ID, and account numbers.
-* **ACID Transactions**: Dual account row locking via `SELECT ... FOR UPDATE` ensuring serializability and eliminating race conditions.
+* **3NF Relational Normalization**: Distinct entities for `users`, `bank_accounts`, `transactions`, `contacts`, `notifications`, `feedback`, `rewards`, `bill_splits`, `bill_split_members`, `vault_goals`, and `vault_transactions`.
+* **Data Integrity Constraints**: `CHECK (balance >= 0)`, `CHECK (amount > 0)`, `CHECK (target_amount > 0)`, `UNIQUE` constraints on email, phone, UPI ID, and account numbers.
+* **ACID Transactions & Deadlock Prevention**: Multi-row pessimistic locking via `SELECT ... FOR UPDATE` ordered deterministically by ascending `account_id` to prevent deadlocks and double-spending race conditions.
 * **Aggregations & Joins**: Multi-table `INNER JOIN` and `LEFT JOIN` queries, `SUM`, `AVG`, `COUNT`, `GROUP BY`, and `DATE_FORMAT`.
-* **Indexing Strategy**: B-Tree indexes on lookup attributes (`phone`, `upi_id`, `email`, `created_at`).
+* **Indexing Strategy**: B-Tree indexes on lookup attributes (`phone`, `upi_id`, `email`, `created_at`, `vault_goals`, `vault_transactions`).
 
-### Software Engineering & AI Integration
+### Software Engineering & Security
 * RESTful API design with clean controller-service-route separation.
 * Password security via salted bcrypt hashing (10 salt rounds).
 * Stateless JWT authentication with Bearer token interceptors and expiration handling.
-* Zero-Arbitrary-SQL security boundary: AI prompts are grounded with verified aggregated metrics rather than executing direct SQL commands.
+* Parameterized SQL queries across all endpoints.
 
 ---
 
 ## 3. Technology Stack
 
-* **Frontend**: React 18, Vite, Tailwind CSS, Lucide React, Recharts, Axios, QRCode.react, html2canvas.
-* **Backend**: Node.js, Express.js, `mysql2/promise`, `bcryptjs`, `jsonwebtoken`, `cors`, `express-rate-limit`, `@google/generative-ai`.
+* **Frontend**: React 19, Vite, Tailwind CSS, Lucide React, Recharts, Axios, QRCode.react, html2canvas.
+* **Backend**: Node.js, Express.js, `mysql2/promise`, `bcryptjs`, `jsonwebtoken`, `cors`, `express-rate-limit`.
 * **Database**: MySQL 8.0 (InnoDB Storage Engine).
-* **AI Integration**: Google Gemini 1.5 Flash API + Built-in Grounded Fallback Synthesizer.
 
 ---
 
@@ -82,25 +81,24 @@ SmartPay is a **Google Pay–inspired educational digital payment simulator** fe
 ```text
 ┌─────────────────────────────────────────────────────────────┐
 │                    Presentation Layer                       │
-│  - React 18 (Vite Bundler, Tailwind CSS, Lucide Icons)      │
-│  - Recharts for Interactive Financial Visualization         │
-│  - QR Code Generation & Digital Receipt Snapshot Export     │
+│  - React 19 (Vite Bundler, Tailwind CSS, Lucide Icons)      │
+│  - Recharts Visualizations, QR Pay, Vault & Receipt Export  │
 └──────────────────────────────┬──────────────────────────────┘
                                │ REST APIs (JSON / Bearer Token)
 ┌──────────────────────────────▼──────────────────────────────┐
 │                    Application Layer                        │
 │  - Node.js & Express.js REST API Server                     │
-│  - JWT Authentication & Role-Based Authorization Guard      │
-│  - Payment ACID Transaction Orchestration Service           │
-│  - MySQL Grounding Engine & AI Context Synthesizer          │
+│  - JWT Authentication, UPI PIN & Role-Based Auth Guards     │
+│  - Payment ACID Transaction Engine (Ordered FOR UPDATE)     │
+│  - Vault, Bank Accounts, Bill Splits & Rewards Controllers  │
 └──────────────────────────────┬──────────────────────────────┘
                                │ mysql2/promise Connection Pool
 ┌──────────────────────────────▼──────────────────────────────┐
 │                      Database Layer                         │
 │  - MySQL 8.0 Server (InnoDB Engine)                         │
-│  - Row Locking: SELECT ... FOR UPDATE                       │
+│  - Deadlock-Safe Row Locking: SELECT ... FOR UPDATE         │
 │  - Atomic Balance Decrement & Increment                     │
-└─────────────────────────────────────────────────────────────┘
+└──────────────────────────────┬──────────────────────────────┘
 ```
 
 ---
@@ -114,8 +112,10 @@ erDiagram
     USERS ||--o{ TRANSACTIONS : "receives (1:N)"
     USERS ||--o{ CONTACTS : "has (1:N)"
     USERS ||--o{ NOTIFICATIONS : "receives (1:N)"
-    USERS ||--o{ AI_CONVERSATIONS : "initiates (1:N)"
-    AI_CONVERSATIONS ||--o{ AI_MESSAGES : "contains (1:N)"
+    USERS ||--o{ REWARDS : "earns (1:N)"
+    USERS ||--o{ BILL_SPLITS : "creates (1:N)"
+    USERS ||--o{ VAULT_GOALS : "saves in (1:N)"
+    VAULT_GOALS ||--o{ VAULT_TRANSACTIONS : "logs (1:N)"
 ```
 
 See [docs/ER_DIAGRAM.md](docs/ER_DIAGRAM.md) for full schema details, attribute types, and normalization analysis.
@@ -179,11 +179,30 @@ npm run dev
 ```
 Open `http://localhost:5173` in your browser.
 
+*(Optional)* To override the API base URL, copy `frontend/.env.example` to `frontend/.env.local` and set `VITE_API_URL`. When unset in local development, SmartPay defaults to `/api` and uses Vite's dev proxy (`http://localhost:5000`).
+
+### Step 4: Frontend Production Build & Deployment Notes
+```bash
+cd frontend
+npm run lint
+npm run build
+```
+* **SPA Hosting (Vercel)**: `frontend/vercel.json` configures Vite production builds (`dist/`) and SPA rewrites so React Router routes resolve cleanly on refresh. Set the Vercel project root directory to `frontend`.
+* **Backend Dependency Limitation**: The Vite `/api` proxy in `frontend/vite.config.js` only applies during local development (`npm run dev`). For live production hosting, the Express + MySQL backend must be deployed separately, `VITE_API_URL` must point to that hosted backend `/api` URL, and the backend CORS allowlist in `backend/src/server.js` must allow your frontend domain.
+
 ---
 
 ## 8. Running Automated Tests
 
-SmartPay includes a comprehensive automated integration test suite verifying authentication, atomic transactions, row locking, rollback, AI grounding, and security:
+### Frontend Unit & Component Tests (Vitest + React Testing Library)
+Frontend tests mock API calls so they run offline without a live MySQL database:
+```bash
+cd frontend
+npm test
+```
+
+### Backend Integration Tests
+SmartPay also includes a backend integration test suite verifying authentication, atomic transactions, row locking, rollback, analytics deterministic search, and security:
 
 ```bash
 cd backend
@@ -216,37 +235,21 @@ Expected output:
   ✅ PASS: Sender balance remained intact (Rollback verified)
   ✅ PASS: Self-transfer attempt rejected
 
-[Test Group 5: Analytics & AI Integration]
+[Test Group 5: Analytics]
   ✅ PASS: Analytics summary returns real DB aggregates
-  ✅ PASS: SmartPay AI returns response referencing Food category
 
 [Test Group 6: Security & Role-based Authorization]
   ✅ PASS: Normal user blocked from admin endpoint (403 Forbidden)
   ✅ PASS: Admin successfully retrieved system stats
 
 ====================================================
-📊 TEST RESULTS: 16 PASSED, 0 FAILED
+📊 TEST RESULTS: 17 PASSED, 0 FAILED
 ====================================================
 ```
 
 ---
 
-## 9. AI Assistant Grounding & Configuration
-
-SmartPay features a **Zero-Arbitrary-SQL** architecture. The AI operates on verified facts fetched via secure parameterized SQL queries from the authenticated user's records.
-
-### Optional: Google Gemini API Key
-To enable Gemini 1.5 Flash conversational responses, add your API key to `backend/.env`:
-```env
-GEMINI_API_KEY=your_gemini_api_key_here
-```
-
-### Out-of-the-Box Fallback
-If no API key is provided, SmartPay's **Intelligent Financial Synthesizer** automatically answers all questions using exact calculations from MySQL (Food expenses, biggest expense, monthly trends, balance checks). The application will never crash due to a missing AI key.
-
----
-
-## 10. End-to-End Evaluation Walkthrough
+## 9. End-to-End Evaluation Walkthrough
 
 Follow this step-by-step sequence during a live viva presentation:
 
@@ -266,11 +269,9 @@ Follow this step-by-step sequence during a live viva presentation:
    * Select **Ayush Joshi**.
    * Verify that Ayush's balance increased from ₹18,500.00 to ₹20,000.00.
    * Check the **Notifications** bell icon to see the "Money Received: ₹1,500.00 from Prince Sharma" alert.
-6. **Query SmartPay AI**:
-   * Navigate to **SmartPay AI**.
-   * Click the prompt: *"How much did I spend on Food?"*
-   * Observe the AI citing the exact amount from the database.
-   * Click **Inspect Live MySQL Context** to view the raw JSON grounding facts.
+6. **Analytics**:
+   * Navigate to **Analytics**.
+   * Inspect category/monthly Recharts visualizations and spending breakdowns.
 7. **Test Insufficient Balance (Rollback Verification)**:
    * Try sending `₹99,999.00` to any user.
    * Notice the immediate rejection: *"Insufficient balance"*.
@@ -281,17 +282,17 @@ Follow this step-by-step sequence during a live viva presentation:
 
 ---
 
-## 11. Security Architecture
+## 10. Security Architecture
 
 1. **Password Hashing**: Salted bcrypt hashing with 10 rounds. Plaintext passwords and hashes are never exposed via APIs.
 2. **SQL Injection Prevention**: Parameterized queries via `mysql2/promise` with prepared statements.
 3. **Row Locking (`FOR UPDATE`)**: Prevents race conditions and duplicate debits under concurrent requests.
-4. **Zero Client Secrets**: All database passwords, JWT secrets, and AI API keys reside solely in `backend/.env`.
+4. **Zero Client Secrets**: All database passwords and JWT secrets reside solely in `backend/.env`.
 5. **Rate Limiting**: `express-rate-limit` protects authentication and payment endpoints against brute-force attempts.
 
 ---
 
-## 12. Project Directory Structure
+## 11. Project Directory Structure
 
 ```text
 smartpay/
@@ -305,54 +306,71 @@ smartpay/
 │   │   │   ├── transactionController.js
 │   │   │   ├── contactController.js
 │   │   │   ├── analyticsController.js
-│   │   │   ├── aiController.js
 │   │   │   ├── notificationController.js
+│   │   │   ├── rewardController.js
+│   │   │   ├── splitController.js
+│   │   │   ├── vaultController.js
 │   │   │   └── adminController.js
 │   │   ├── middleware/
 │   │   │   ├── auth.js               # JWT verification & admin guard
 │   │   │   └── errorHandler.js       # Centralized error handler
 │   │   ├── routes/                   # Express route definitions
 │   │   ├── services/
-│   │   │   ├── paymentService.js     # ACID Transaction engine (BEGIN / COMMIT / ROLLBACK)
-│   │   │   └── aiService.js          # Grounded AI context builder & Gemini service
+│   │   │   └── paymentService.js     # ACID Transaction engine (ordered FOR UPDATE locks)
+│   │   ├── utils/
+│   │   │   ├── rewardPool.js         # Simulated reward pool (₹1, ₹2, ₹3, ₹5)
+│   │   │   ├── response.js
+│   │   │   └── upiPin.js
 │   │   ├── scripts/
 │   │   │   └── seedDatabase.js       # Programmatic MySQL database seeder
 │   │   └── server.js                 # Express server entry point
 │   ├── tests/
-│   │   └── test_api.js               # Comprehensive 16-test integration suite
+│   │   ├── test_api.js               # 17-test API integration suite
+│   │   └── test_new_features.js      # Rewards & bill split verification script
 │   ├── .env.example
 │   └── package.json
 │
 ├── frontend/
 │   ├── src/
 │   │   ├── components/
-│   │   │   ├── Navbar.jsx            # Top navbar with live balance & demo switcher
+│   │   │   ├── Navbar.jsx            # Top navbar with live balance & @smartpay switcher
 │   │   │   ├── Sidebar.jsx           # Navigation drawer
-│   │   │   ├── TransactionReceiptModal.jsx # Printable receipt modal
-│   │   │   ├── QRPayModal.jsx        # Simulated QR scanner
-│   │   │   └── DepositModal.jsx      # Demo funds top-up modal
+│   │   │   ├── AddBankModal.jsx      # Add simulated bank account modal
+│   │   │   ├── BillPaymentModal.jsx  # Simulated bill payment flow
+│   │   │   ├── ConfirmModal.jsx      # Accessible confirmation dialog
+│   │   │   ├── PaymentCelebrationModal.jsx
+│   │   │   ├── QRPayModal.jsx        # QR scanner, PNG upload & paste decoder
+│   │   │   ├── ScratchCardModal.jsx  # Interactive canvas scratch card (₹1–₹5)
+│   │   │   ├── SplitBillModal.jsx    # Group bill splitting modal
+│   │   │   └── TransactionReceiptModal.jsx # Printable & PNG receipt modal
 │   │   ├── context/
-│   │   │   └── AuthContext.jsx       # Global authentication & user state
+│   │   │   ├── AuthContext.jsx       # Global authentication & user state
+│   │   │   └── ToastContext.jsx      # Reusable notification toast context
 │   │   ├── pages/
 │   │   │   ├── Dashboard.jsx         # Google Pay-inspired home screen
-│   │   │   ├── SendMoney.jsx         # 3-step payment flow
-│   │   │   ├── ReceiveMoney.jsx      # Dynamic QR code & incoming simulator
-│   │   │   ├── TransactionHistory.jsx# Searchable, filterable statement
-│   │   │   ├── Analytics.jsx         # Recharts spending visualizations
-│   │   │   ├── SmartPayAI.jsx        # Grounded conversational AI assistant
+│   │   │   ├── SendMoney.jsx         # 3-step PIN-protected payment flow
+│   │   │   ├── ReceiveMoney.jsx      # Dynamic SmartPay QR generator
+│   │   │   ├── TransactionHistory.jsx# Searchable, filterable, paginated statement
+│   │   │   ├── Analytics.jsx         # Recharts charts & deterministic transaction search
+│   │   │   ├── Vault.jsx             # SmartPay Vault savings goals
 │   │   │   ├── Contacts.jsx          # Address book
 │   │   │   ├── Notifications.jsx     # Alert center
-│   │   │   ├── Profile.jsx           # User & bank account profile
+│   │   │   ├── Profile.jsx           # Profile & simulated bank accounts manager
 │   │   │   ├── AdminDashboard.jsx    # System oversight metrics
-│   │   │   ├── Login.jsx             # Login with 1-click presets
-│   │   │   └── Register.jsx          # Registration with instant demo funds
+│   │   │   ├── Login.jsx             # Login with 1-click @smartpay presets
+│   │   │   └── Register.jsx          # Validated registration with demo funds
 │   │   ├── services/
 │   │   │   └── api.js                # Axios client with interceptors
-│   │   ├── App.jsx                   # Router & layout setup
-│   │   ├── index.css                 # Tailwind CSS base styles
+│   │   ├── utils/
+│   │   │   └── qrPayload.js          # SmartPay QR payload builder & validator
+│   │   ├── test/                     # Vitest + React Testing Library suites
+│   │   ├── App.jsx                   # Lazy-loaded router & layout setup
+│   │   ├── index.css                 # Tailwind CSS & print styles
 │   │   └── main.jsx
+│   ├── .env.example
 │   ├── index.html
 │   ├── tailwind.config.js
+│   ├── vercel.json
 │   ├── vite.config.js
 │   └── package.json
 │

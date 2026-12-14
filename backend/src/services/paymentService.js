@@ -1,5 +1,6 @@
 const { pool } = require('../config/db');
-const bcrypt = require('bcryptjs');
+const { verifyUpiPin } = require('../utils/upiPin');
+const { pickSimulatedRewardAmount } = require('../utils/rewardPool');
 
 /**
  * Execute Atomic Simulated Payment via MySQL ACID Transaction
@@ -10,10 +11,11 @@ const bcrypt = require('bcryptjs');
  * @param {number} params.amount - numeric amount in INR
  * @param {string} params.category - Food, Shopping, Travel, Bills, etc.
  * @param {string} [params.description] - optional payment note
- * @param {string} [params.pin] - 4-digit UPI PIN or account password
+ * @param {string} [params.pin] - 4-digit UPI PIN
+ * @param {Object} [params.connection] - optional active transactional MySQL connection
  * @returns {Promise<Object>} Created transaction receipt
  */
-async function executePayment({ senderId, receiverIdentifier, amount, category, description, pin }) {
+async function executePayment({ senderId, receiverIdentifier, amount, category, description, pin, connection: externalConnection = null, skipReceiverNotification = false }) {
   const numAmount = parseFloat(amount);
   
   // 1. Pre-validation
@@ -41,63 +43,34 @@ async function executePayment({ senderId, receiverIdentifier, amount, category, 
   ];
   const finalCategory = validCategories.includes(category) ? category : 'Other';
 
-  // Acquire dedicated connection from the pool for transactional control
-  const connection = await pool.getConnection();
+  // Acquire dedicated connection unless caller supplied an active transaction connection
+  const ownsTransaction = !externalConnection;
+  const connection = externalConnection || (await pool.getConnection());
 
   try {
-    // 2. BEGIN TRANSACTION
-    await connection.beginTransaction();
+    // 2. BEGIN TRANSACTION (only if this call owns the transaction)
+    if (ownsTransaction) {
+      await connection.beginTransaction();
+    }
 
-    // 3. Identify and Lock Sender's Primary Bank Account along with credentials
-    const [senderAccounts] = await connection.query(
-      `SELECT b.account_id, b.balance, b.bank_name, b.account_number, b.upi_pin, u.password_hash 
-       FROM bank_accounts b
-       JOIN users u ON b.user_id = u.user_id
-       WHERE b.user_id = ? AND b.is_primary = TRUE 
-       FOR UPDATE`,
+    // 3. Resolve Sender & Receiver Primary Account IDs (unlocked lookup first so
+    //    row locks can be acquired strictly in ascending account_id order)
+    const [senderLookup] = await connection.query(
+      `SELECT account_id
+       FROM bank_accounts
+       WHERE user_id = ? AND is_primary = TRUE`,
       [senderId]
     );
 
-    if (senderAccounts.length === 0) {
+    if (senderLookup.length === 0) {
       const err = new Error('Sender primary bank account not found.');
       err.status = 404;
       throw err;
     }
 
-    const senderAccount = senderAccounts[0];
-    const currentSenderBalance = parseFloat(senderAccount.balance);
+    const senderAccountId = senderLookup[0].account_id;
 
-    // 4. Verify UPI PIN (default '1234' or user's password)
-    const suppliedPin = String(pin).trim();
-    const isPinCorrect = (suppliedPin === senderAccount.upi_pin) || 
-                         (await bcrypt.compare(suppliedPin, senderAccount.password_hash));
-
-    if (!isPinCorrect) {
-      // Record failed transaction for security and DBMS audit
-      const now = new Date();
-      const failRef = `TXNFAIL${now.getTime().toString().slice(-8)}`;
-      await connection.query(
-        `INSERT INTO notifications (user_id, title, message, type)
-         VALUES (?, 'Payment Declined', ?, 'PAYMENT_FAILED')`,
-        [senderId, `Simulated transfer of ₹${numAmount.toFixed(2)} was declined due to incorrect UPI PIN.`]
-      );
-      await connection.commit(); // commit notification audit
-
-      const err = new Error('Incorrect UPI PIN. Payment declined. Please enter your 4-digit UPI PIN (Demo PIN: 1234).');
-      err.status = 401;
-      throw err;
-    }
-
-    // 4. Check Sufficient Balance
-    if (currentSenderBalance < numAmount) {
-      const err = new Error(
-        `Insufficient balance. Available: ₹${currentSenderBalance.toFixed(2)}, Required: ₹${numAmount.toFixed(2)}.`
-      );
-      err.status = 400;
-      throw err;
-    }
-
-    // 5. Identify and Lock Receiver
+    // 4. Identify Receiver
     // Receiver identifier can be upi_id, phone, email, or user_id
     let receiverQuery = 'SELECT user_id, name, upi_id, email, phone FROM users WHERE ';
     let receiverParams = [];
@@ -121,29 +94,98 @@ async function executePayment({ senderId, receiverIdentifier, amount, category, 
 
     const receiverUser = receivers[0];
 
-    // 6. Sender cannot send to self
+    // 5. Sender cannot send to self
     if (receiverUser.user_id === senderId) {
       const err = new Error('You cannot transfer money to yourself.');
       err.status = 400;
       throw err;
     }
 
-    // 7. Identify and Lock Receiver's Primary Bank Account
-    const [receiverAccounts] = await connection.query(
-      `SELECT account_id, balance, bank_name, account_number 
-       FROM bank_accounts 
-       WHERE user_id = ? AND is_primary = TRUE 
-       FOR UPDATE`,
+    const [receiverLookup] = await connection.query(
+      `SELECT account_id
+       FROM bank_accounts
+       WHERE user_id = ? AND is_primary = TRUE`,
       [receiverUser.user_id]
     );
 
-    if (receiverAccounts.length === 0) {
+    if (receiverLookup.length === 0) {
       const err = new Error('Recipient has no active primary bank account.');
       err.status = 404;
       throw err;
     }
 
-    const receiverAccount = receiverAccounts[0];
+    const receiverAccountId = receiverLookup[0].account_id;
+
+    if (receiverAccountId === senderAccountId) {
+      const err = new Error('You cannot transfer money to yourself.');
+      err.status = 400;
+      throw err;
+    }
+
+    // 6. Lock Both Bank Accounts in Deterministic Ascending account_id Order
+    //    (reduces deadlock risk when two users transfer to each other concurrently)
+    const firstAccountId = Math.min(senderAccountId, receiverAccountId);
+    const secondAccountId = Math.max(senderAccountId, receiverAccountId);
+
+    const lockAccountSql = `
+      SELECT b.account_id, b.user_id, b.balance, b.bank_name, b.account_number, b.upi_pin
+      FROM bank_accounts b
+      WHERE b.account_id = ?
+      FOR UPDATE
+    `;
+
+    const [firstLockedRows] = await connection.query(lockAccountSql, [firstAccountId]);
+    const [secondLockedRows] = await connection.query(lockAccountSql, [secondAccountId]);
+
+    const lockedAccounts = [...firstLockedRows, ...secondLockedRows];
+    const senderAccount = lockedAccounts.find(
+      (acc) => acc.account_id === senderAccountId && acc.user_id === senderId
+    );
+    const receiverAccount = lockedAccounts.find(
+      (acc) => acc.account_id === receiverAccountId && acc.user_id === receiverUser.user_id
+    );
+
+    if (!senderAccount) {
+      const err = new Error('Sender primary bank account not found.');
+      err.status = 404;
+      throw err;
+    }
+
+    if (!receiverAccount) {
+      const err = new Error('Recipient has no active primary bank account.');
+      err.status = 404;
+      throw err;
+    }
+
+    const currentSenderBalance = parseFloat(senderAccount.balance);
+
+    // 7. Verify dedicated UPI PIN hash
+    const isPinCorrect = await verifyUpiPin(pin, senderAccount.upi_pin);
+
+    if (!isPinCorrect) {
+      if (ownsTransaction) {
+        // Record failed transaction for security and DBMS audit when standalone
+        await connection.query(
+          `INSERT INTO notifications (user_id, title, message, type)
+           VALUES (?, 'Payment Declined', ?, 'PAYMENT_FAILED')`,
+          [senderId, `Simulated transfer of ₹${numAmount.toFixed(2)} was declined due to incorrect UPI PIN.`]
+        );
+        await connection.commit(); // commit notification audit
+      }
+
+      const err = new Error('Incorrect UPI PIN. Payment declined. Please enter your 4-digit UPI PIN (Demo PIN: 1234).');
+      err.status = 400;
+      throw err;
+    }
+
+    // 8. Check Sufficient Balance under the active FOR UPDATE lock
+    if (currentSenderBalance < numAmount) {
+      const err = new Error(
+        `Insufficient balance. Available: ₹${currentSenderBalance.toFixed(2)}, Required: ₹${numAmount.toFixed(2)}.`
+      );
+      err.status = 400;
+      throw err;
+    }
 
     // 8. Atomically Decrement Sender Balance
     const [senderUpdate] = await connection.query(
@@ -208,18 +250,28 @@ async function executePayment({ senderId, receiverIdentifier, amount, category, 
     );
     const senderName = senderDetails[0]?.name || 'Sender';
 
-    // 13. Insert Notifications for Both Parties
-    await connection.query(
-      `INSERT INTO notifications (user_id, title, message, type) VALUES 
-       (?, 'Payment Sent', ?, 'PAYMENT_SENT'),
-       (?, 'Money Received', ?, 'PAYMENT_RECEIVED')`,
-      [
-        senderId,
-        `₹${numAmount.toFixed(2)} sent to ${receiverUser.name} (${receiverUser.upi_id}) for ${finalCategory}. Ref: ${txnReference}`,
-        receiverUser.user_id,
-        `₹${numAmount.toFixed(2)} received from ${senderName} for ${finalCategory}. Ref: ${txnReference}`
-      ]
-    );
+    // 13. Insert Notifications (skip receiver alert when caller emits a feature-specific one atomically)
+    if (skipReceiverNotification) {
+      await connection.query(
+        `INSERT INTO notifications (user_id, title, message, type) VALUES (?, 'Payment Sent', ?, 'PAYMENT_SENT')`,
+        [
+          senderId,
+          `₹${numAmount.toFixed(2)} sent to ${receiverUser.name} (${receiverUser.upi_id}) for ${finalCategory}. Ref: ${txnReference}`
+        ]
+      );
+    } else {
+      await connection.query(
+        `INSERT INTO notifications (user_id, title, message, type) VALUES 
+         (?, 'Payment Sent', ?, 'PAYMENT_SENT'),
+         (?, 'Money Received', ?, 'PAYMENT_RECEIVED')`,
+        [
+          senderId,
+          `₹${numAmount.toFixed(2)} sent to ${receiverUser.name} (${receiverUser.upi_id}) for ${finalCategory}. Ref: ${txnReference}`,
+          receiverUser.user_id,
+          `₹${numAmount.toFixed(2)} received from ${senderName} for ${finalCategory}. Ref: ${txnReference}`
+        ]
+      );
+    }
 
     // 14. Add to contacts if not already present
     await connection.query(
@@ -228,24 +280,26 @@ async function executePayment({ senderId, receiverIdentifier, amount, category, 
       [senderId, receiverUser.user_id, receiverUser.name]
     );
 
-    // 14.5 Award a Google Pay Scratch Card for any payment (guaranteed reward)
+    // 14.5 Award a Simulated SmartPay Scratch Card for any payment (₹1, ₹2, ₹3, or ₹5; max ₹5)
     let rewardEarned = null;
     if (numAmount >= 1) {
-      const cashbackVal = Math.floor(Math.random() * 21) + 5; // ₹5 to ₹25
+      const cashbackVal = pickSimulatedRewardAmount();
       const [rewardResult] = await connection.query(
         `INSERT INTO rewards (user_id, title, amount, is_scratched) 
-         VALUES (?, 'Google Pay Cashback Reward', ?, FALSE)`,
+         VALUES (?, 'Simulated SmartPay Cashback Reward', ?, FALSE)`,
         [senderId, cashbackVal]
       );
       rewardEarned = {
         reward_id: rewardResult.insertId,
         amount: cashbackVal,
-        title: 'Google Pay Cashback Reward'
+        title: 'Simulated SmartPay Cashback Reward'
       };
     }
 
-    // 15. COMMIT TRANSACTION
-    await connection.commit();
+    // 15. COMMIT TRANSACTION (only if this call owns the transaction)
+    if (ownsTransaction) {
+      await connection.commit();
+    }
 
     const newSenderBalance = currentSenderBalance - numAmount;
     const newReceiverBalance = parseFloat(receiverAccount.balance) + numAmount;
@@ -271,13 +325,17 @@ async function executePayment({ senderId, receiverIdentifier, amount, category, 
       }
     };
   } catch (error) {
-    // 16. ROLLBACK ON ANY ERROR
-    await connection.rollback();
+    // 16. ROLLBACK ON ANY ERROR (if this call owns the transaction)
+    if (ownsTransaction) {
+      await connection.rollback();
+    }
     console.error('[Payment Transaction Failed & Rolled Back]:', error.message);
     throw error;
   } finally {
-    // Release connection back to pool
-    connection.release();
+    // Release connection back to pool (only if acquired here)
+    if (ownsTransaction) {
+      connection.release();
+    }
   }
 }
 

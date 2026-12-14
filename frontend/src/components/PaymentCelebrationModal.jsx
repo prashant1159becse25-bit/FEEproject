@@ -1,10 +1,15 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import confetti from 'canvas-confetti';
-import { 
-  Check, X, ArrowUpRight, ShieldCheck, Download, 
-  Share2, ArrowRight, RefreshCw, AlertCircle, Eye, Gift, Sparkles 
-} from 'lucide-react';
+import { X, Download, RefreshCw, AlertCircle, Gift, Sparkles } from 'lucide-react';
 import { playSuccessChime, playErrorChime } from '../utils/audioChimes';
+import useEscapeKey from '../hooks/useEscapeKey';
+
+const PROCESSING_STAGES = [
+  'Connecting to SmartPay Federal Bank...',
+  'Verifying 4-digit UPI PIN...',
+  'Acquiring MySQL ACID Row Locks...',
+  'Committing Ledger Transfer...'
+];
 
 export default function PaymentCelebrationModal({ 
   isOpen, 
@@ -22,13 +27,13 @@ export default function PaymentCelebrationModal({
   onRetry 
 }) {
   const [processingStage, setProcessingStage] = useState(0);
+  const onOpenRewardRef = useRef(onOpenReward);
 
-  const stages = [
-    'Connecting to SmartPay Federal Bank...',
-    'Verifying 4-digit UPI PIN...',
-    'Acquiring MySQL ACID Row Locks...',
-    'Committing Ledger Transfer...'
-  ];
+  useEffect(() => {
+    onOpenRewardRef.current = onOpenReward;
+  }, [onOpenReward]);
+
+  const stages = PROCESSING_STAGES;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -36,7 +41,7 @@ export default function PaymentCelebrationModal({
     if (status === 'PROCESSING') {
       setProcessingStage(0);
       const interval = setInterval(() => {
-        setProcessingStage(prev => (prev < stages.length - 1 ? prev + 1 : prev));
+        setProcessingStage(prev => (prev < PROCESSING_STAGES.length - 1 ? prev + 1 : prev));
       }, 400);
       return () => clearInterval(interval);
     }
@@ -53,13 +58,15 @@ export default function PaymentCelebrationModal({
           origin: { y: 0.6 },
           colors: ['#2563eb', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899']
         });
-      } catch (e) {}
+      } catch {
+        // Confetti canvas fallback ignored in headless/restricted environments
+      }
 
       // 3. Auto-open scratch card after celebratory animation (2.2 seconds)
       let timer;
-      if (reward && onOpenReward) {
+      if (reward && onOpenRewardRef.current) {
         timer = setTimeout(() => {
-          onOpenReward(reward);
+          onOpenRewardRef.current?.(reward);
         }, 2200);
       }
       return () => {
@@ -70,13 +77,26 @@ export default function PaymentCelebrationModal({
     if (status === 'FAILED') {
       playErrorChime();
     }
-  }, [isOpen, status]);
+  }, [isOpen, status, reward]);
+
+  useEscapeKey(isOpen && status !== 'PROCESSING', onClose);
 
   if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/75 backdrop-blur-md flex items-center justify-center p-4 transition-all">
-      <div className="relative w-full max-w-sm bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden text-center animate-pop-in">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={
+          status === 'PROCESSING'
+            ? 'Processing payment'
+            : status === 'SUCCESS'
+            ? 'Payment successful'
+            : 'Payment declined'
+        }
+        className="relative w-full max-w-sm bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden text-center animate-pop-in"
+      >
         
         {/* ======================================================== */}
         {/* 1. PROCESSING STATE (Google Pay Bank Connection Screen) */}
@@ -160,7 +180,7 @@ export default function PaymentCelebrationModal({
               </div>
               <div className="text-xs font-bold text-emerald-600 mt-1 flex items-center justify-center gap-1">
                 <span>Paid to {recipientName}</span>
-                <span className="text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.2 rounded-full font-bold">✓</span>
+                <span className="text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded-full font-bold">✓</span>
               </div>
               <div className="text-[11px] text-slate-500 font-mono mt-0.5">
                 {recipientUpi}

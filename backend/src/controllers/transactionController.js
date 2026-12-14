@@ -1,5 +1,6 @@
 const { pool } = require('../config/db');
 const { executePayment } = require('../services/paymentService');
+const { normalizePagination } = require('../utils/pagination');
 const { successResponse, errorResponse } = require('../utils/response');
 
 /**
@@ -52,7 +53,11 @@ async function getTransactions(req, res, next) {
       limit = 20
     } = req.query;
 
-    const offset = (parseInt(page, 10) - 1) * parseInt(limit, 10);
+    const {
+      page: safePage,
+      limit: safeLimit,
+      offset
+    } = normalizePagination(page, limit, { defaultPage: 1, defaultLimit: 20 });
     const whereClauses = [];
     const params = [];
 
@@ -133,7 +138,7 @@ async function getTransactions(req, res, next) {
       WHERE ${whereClauses.join(' AND ')}
     `;
 
-    const finalQueryParams = [userId, ...params, parseInt(limit, 10), parseInt(offset, 10)];
+    const finalQueryParams = [userId, ...params, safeLimit, offset];
     const [rows] = await pool.query(query, finalQueryParams);
     const [countRows] = await pool.query(countQuery, params);
 
@@ -145,10 +150,10 @@ async function getTransactions(req, res, next) {
         amount: parseFloat(r.amount)
       })),
       pagination: {
-        page: parseInt(page, 10),
-        limit: parseInt(limit, 10),
+        page: safePage,
+        limit: safeLimit,
         total,
-        totalPages: Math.ceil(total / parseInt(limit, 10))
+        totalPages: Math.ceil(total / safeLimit)
       }
     });
   } catch (error) {

@@ -2,7 +2,29 @@ const jwt = require('jsonwebtoken');
 const { pool } = require('../config/db');
 const { errorResponse } = require('../utils/response');
 
-const JWT_SECRET = process.env.JWT_SECRET || 'smartpay_super_secret_jwt_key_2026_educational_simulator';
+const MIN_JWT_SECRET_LENGTH = 16;
+const PLACEHOLDER_JWT_SECRETS = new Set([
+  'replace_with_a_strong_random_jwt_secret',
+  'your_jwt_secret_here',
+  'changeme'
+]);
+
+/**
+ * Retrieve and validate JWT_SECRET from environment configuration.
+ * Fails safely if missing, placeholder, or shorter than minimum length.
+ */
+function getJwtSecret() {
+  const rawSecret = process.env.JWT_SECRET;
+  const secret = typeof rawSecret === 'string' ? rawSecret.trim() : '';
+
+  if (!secret || PLACEHOLDER_JWT_SECRETS.has(secret) || secret.length < MIN_JWT_SECRET_LENGTH) {
+    throw new Error(
+      `Security configuration error: JWT_SECRET environment variable must be configured (minimum ${MIN_JWT_SECRET_LENGTH} characters).`
+    );
+  }
+
+  return secret;
+}
 
 /**
  * Authenticate JWT Bearer Token
@@ -19,9 +41,11 @@ async function authenticateToken(req, res, next) {
       return errorResponse(res, 'Invalid authorization token format.', 401);
     }
 
+    const secret = getJwtSecret();
+
     let decoded;
     try {
-      decoded = jwt.verify(token, JWT_SECRET);
+      decoded = jwt.verify(token, secret);
     } catch (err) {
       if (err.name === 'TokenExpiredError') {
         return errorResponse(res, 'Session expired. Please log in again.', 401);
@@ -42,7 +66,8 @@ async function authenticateToken(req, res, next) {
     req.user = rows[0];
     next();
   } catch (error) {
-    return errorResponse(res, 'Authentication error: ' + error.message, 500);
+    console.error('[Auth Middleware Error]:', error.message);
+    return errorResponse(res, 'Authentication service error. Please try again.', 500);
   }
 }
 
@@ -59,5 +84,5 @@ function requireAdmin(req, res, next) {
 module.exports = {
   authenticateToken,
   requireAdmin,
-  JWT_SECRET
+  getJwtSecret
 };

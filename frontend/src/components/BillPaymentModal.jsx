@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import { 
   X, Zap, Smartphone, Wifi, Tv, Flame, GraduationCap, 
-  Shield, Check, ArrowRight, Lock, AlertCircle, RefreshCw 
+  Lock, AlertCircle, RefreshCw 
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
+import useEscapeKey from '../hooks/useEscapeKey';
 
 const BILL_CATEGORIES = [
   { 
@@ -87,6 +88,8 @@ export default function BillPaymentModal({ isOpen, onClose, onBillSuccess, initi
     }
   }, [isOpen, initialCategory]);
 
+  useEscapeKey(isOpen && !isProcessing, onClose);
+
   if (!isOpen) return null;
 
   const handleCategorySelect = (cat) => {
@@ -110,8 +113,8 @@ export default function BillPaymentModal({ isOpen, onClose, onBillSuccess, initi
       return;
     }
 
-    if (!pin || pin.trim().length < 4) {
-      setErrorMessage('Please enter your 4-digit UPI PIN (Default: 1234).');
+    if (!/^\d{4}$/.test(pin.trim())) {
+      setErrorMessage('Please enter your 4-digit numeric UPI PIN (Default: 1234).');
       return;
     }
 
@@ -143,7 +146,12 @@ export default function BillPaymentModal({ isOpen, onClose, onBillSuccess, initi
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/75 backdrop-blur-md flex items-center justify-center p-4 transition-all">
-      <div className="relative w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="bill-modal-title"
+        className="relative w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden animate-modal-in"
+      >
         
         {/* Header */}
         <div className="flex items-center justify-between p-5 sm:p-6 border-b border-slate-100 bg-slate-50/50">
@@ -152,14 +160,17 @@ export default function BillPaymentModal({ isOpen, onClose, onBillSuccess, initi
               <Zap className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-slate-900">Pay Bills & Utilities</h3>
+              <h3 id="bill-modal-title" className="text-base font-bold text-slate-900">Pay Bills & Utilities</h3>
               <p className="text-xs text-slate-500">Instant settlements via SmartPay BillDesk</p>
             </div>
           </div>
           
           <button
+            type="button"
             onClick={onClose}
-            className="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
+            disabled={isProcessing}
+            aria-label="Close bill payment modal"
+            className="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors disabled:opacity-40"
           >
             <X className="w-5 h-5" />
           </button>
@@ -294,10 +305,13 @@ export default function BillPaymentModal({ isOpen, onClose, onBillSuccess, initi
               <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
               <input
                 type="password"
-                maxLength={6}
+                inputMode="numeric"
+                pattern="\d{4}"
+                maxLength={4}
                 value={pin}
-                onChange={(e) => setPin(e.target.value)}
+                onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
                 placeholder="••••"
+                aria-label="4-digit UPI PIN"
                 className="w-full pl-10 pr-4 py-2.5 text-center text-lg tracking-[0.4em] font-mono rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/30 text-slate-900"
                 required
               />

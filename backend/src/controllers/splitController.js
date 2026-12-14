@@ -1,6 +1,8 @@
 const { pool } = require('../config/db');
-const bcrypt = require('bcryptjs');
 const { executePayment } = require('../services/paymentService');
+const { verifyUpiPin } = require('../utils/upiPin');
+const { pickSimulatedRewardAmount } = require('../utils/rewardPool');
+const { allocateSplitShares } = require('../utils/splitAllocation');
 const { successResponse, errorResponse } = require('../utils/response');
 
 /**
@@ -36,17 +38,18 @@ async function createSplit(req, res, next) {
       return errorResponse(res, 'Please select at least one valid friend.', 400);
     }
 
-    // Total participants = friends + creator
+    // Total participants = friends + creator, reconciled to exact paise
     const totalPeople = validMemberIds.length + 1;
-    const perPersonAmount = parseFloat((numTotal / totalPeople).toFixed(2));
+    const roundedTotal = parseFloat(numTotal.toFixed(2));
+    const allocation = allocateSplitShares(roundedTotal, totalPeople);
+    const perPersonAmount = allocation.baseShare;
 
     await connection.beginTransaction();
 
     // 0. Verify Creator's UPI PIN
     const [creatorAccounts] = await connection.query(
-      `SELECT b.account_id, b.balance, b.upi_pin, u.password_hash 
+      `SELECT b.account_id, b.balance, b.upi_pin
        FROM bank_accounts b
-       JOIN users u ON b.user_id = u.user_id
        WHERE b.user_id = ? AND b.is_primary = TRUE 
        FOR UPDATE`,
       [creatorId]
@@ -58,20 +61,18 @@ async function createSplit(req, res, next) {
     }
 
     const creatorAccount = creatorAccounts[0];
-    const suppliedPin = String(pin).trim();
-    const isPinCorrect = (suppliedPin === creatorAccount.upi_pin) || 
-                         (await bcrypt.compare(suppliedPin, creatorAccount.password_hash));
+    const isPinCorrect = await verifyUpiPin(pin, creatorAccount.upi_pin);
 
     if (!isPinCorrect) {
       await connection.rollback();
-      return errorResponse(res, 'Incorrect UPI PIN. Please enter your 4-digit UPI PIN (Demo PIN: 1234).', 401);
+      return errorResponse(res, 'Incorrect UPI PIN. Please enter your 4-digit UPI PIN (Demo PIN: 1234).', 400);
     }
 
     // 1. Insert into bill_splits
     const [splitResult] = await connection.query(
       `INSERT INTO bill_splits (creator_id, title, total_amount, per_person_amount, status)
        VALUES (?, ?, ?, ?, 'ACTIVE')`,
-      [creatorId, title.trim(), numTotal, perPersonAmount]
+      [creatorId, title.trim(), roundedTotal, perPersonAmount]
     );
 
     const splitId = splitResult.insertId;
@@ -80,19 +81,22 @@ async function createSplit(req, res, next) {
     const [creatorRows] = await connection.query('SELECT name FROM users WHERE user_id = ?', [creatorId]);
     const creatorName = creatorRows[0]?.name || 'A friend';
 
-    // 3. Insert Creator as Paid Member
+    // 3. Insert Creator as Paid Member (absorbs 1st remainder paisa if uneven so total reconciles)
     await connection.query(
       `INSERT INTO bill_split_members (split_id, user_id, share_amount, has_paid, paid_at)
        VALUES (?, ?, ?, TRUE, NOW())`,
-      [splitId, creatorId, perPersonAmount]
+      [splitId, creatorId, allocation.creatorShare]
     );
 
-    // 4. Insert each friend as Unpaid Member & notify them
-    for (const memberId of validMemberIds) {
+    // 4. Insert each friend as Unpaid Member with their reconciled share & notify them
+    for (let idx = 0; idx < validMemberIds.length; idx += 1) {
+      const memberId = validMemberIds[idx];
+      const friendShare = allocation.friendShares[idx];
+
       await connection.query(
         `INSERT INTO bill_split_members (split_id, user_id, share_amount, has_paid)
          VALUES (?, ?, ?, FALSE)`,
-        [splitId, memberId, perPersonAmount]
+        [splitId, memberId, friendShare]
       );
 
       await connection.query(
@@ -100,16 +104,16 @@ async function createSplit(req, res, next) {
          VALUES (?, 'Bill Split Request', ?, 'SYSTEM')`,
         [
           memberId,
-          `${creatorName} added you to split "₹${numTotal.toFixed(2)} - ${title.trim()}". Your share is ₹${perPersonAmount.toFixed(2)}.`
+          `${creatorName} added you to split "₹${roundedTotal.toFixed(2)} - ${title.trim()}". Your share is ₹${friendShare.toFixed(2)}.`
         ]
       );
     }
 
-    // 5. Award a Google Pay Scratch Card to creator for splitting the bill
-    const cashbackVal = Math.floor(Math.random() * 21) + 5; // ₹5 to ₹25
+    // 5. Award a Simulated SmartPay Scratch Card to creator for splitting the bill (₹1, ₹2, ₹3, or ₹5; max ₹5)
+    const cashbackVal = pickSimulatedRewardAmount();
     const [rewardResult] = await connection.query(
       `INSERT INTO rewards (user_id, title, amount, is_scratched) 
-       VALUES (?, 'Bill Split Bonus Reward', ?, FALSE)`,
+       VALUES (?, 'Simulated SmartPay Split Reward', ?, FALSE)`,
       [creatorId, cashbackVal]
     );
 
@@ -118,15 +122,17 @@ async function createSplit(req, res, next) {
     return successResponse(res, {
       split_id: splitId,
       title: title.trim(),
-      total_amount: numTotal,
+      total_amount: roundedTotal,
       per_person_amount: perPersonAmount,
+      creator_share: allocation.creatorShare,
+      rounding_remainder: allocation.remainderAmount,
       total_members: totalPeople,
       reward: {
         reward_id: rewardResult.insertId,
         amount: cashbackVal,
-        title: 'Bill Split Bonus Reward'
+        title: 'Simulated SmartPay Split Reward'
       }
-    }, `Split bill "${title}" created successfully! ₹${perPersonAmount.toFixed(2)} requested from each friend.`);
+    }, `Split bill "${title}" created successfully! ₹${perPersonAmount.toFixed(2)} base share requested from each friend.`);
   } catch (error) {
     await connection.rollback();
     next(error);
@@ -217,75 +223,93 @@ async function getSplits(req, res, next) {
  * Settle user's pending share of a bill split
  */
 async function settleShare(req, res, next) {
+  const userId = req.user.user_id;
+  const splitId = parseInt(req.params.id, 10);
+  const { pin } = req.body;
+
+  if (isNaN(splitId)) {
+    return errorResponse(res, 'Invalid bill split ID.', 400);
+  }
+
+  if (!pin || String(pin).trim() === '') {
+    return errorResponse(res, 'UPI PIN is required to settle this share. (Demo PIN: 1234)', 400);
+  }
+
+  const connection = await pool.getConnection();
   try {
-    const userId = req.user.user_id;
-    const splitId = parseInt(req.params.id, 10);
-    const { pin } = req.body;
+    await connection.beginTransaction();
 
-    if (!pin) {
-      return errorResponse(res, 'UPI PIN is required to settle this share. (Demo PIN: 1234)', 400);
-    }
-
-    // 1. Verify split and user's pending share
-    const [members] = await pool.query(
+    // 1. Lock membership & split rows FOR UPDATE to prevent concurrent double-settlement
+    const [members] = await connection.query(
       `SELECT m.member_id, m.share_amount, m.has_paid, 
-              s.split_id, s.creator_id, s.title, u.upi_id as creator_upi, u.name as creator_name
+              s.split_id, s.creator_id, s.title, s.status AS split_status,
+              u.upi_id AS creator_upi, u.name AS creator_name
        FROM bill_split_members m
        JOIN bill_splits s ON m.split_id = s.split_id
        JOIN users u ON s.creator_id = u.user_id
-       WHERE m.split_id = ? AND m.user_id = ?`,
+       WHERE m.split_id = ? AND m.user_id = ?
+       FOR UPDATE`,
       [splitId, userId]
     );
 
     if (members.length === 0) {
+      await connection.rollback();
       return errorResponse(res, 'You are not part of this bill split.', 404);
     }
 
     const membership = members[0];
 
     if (membership.has_paid) {
+      await connection.rollback();
       return errorResponse(res, 'You have already paid your share for this bill.', 400);
     }
 
     if (membership.creator_id === userId) {
+      await connection.rollback();
       return errorResponse(res, 'You created this bill and do not owe money to yourself.', 400);
     }
 
-    // 2. Perform ACID payment to the split creator using paymentService
+    // 2. Perform ACID payment to the split creator within the SAME transaction connection
+    //    (skipReceiverNotification avoids duplicating the 'Bill Share Paid' notification below)
     const paymentResult = await executePayment({
       senderId: userId,
       receiverIdentifier: membership.creator_id,
       amount: parseFloat(membership.share_amount),
       category: 'Bills',
       description: `Settlement for: ${membership.title}`,
-      pin: pin
+      pin: pin,
+      connection,
+      skipReceiverNotification: true
     });
 
-    // 3. Mark member as paid
-    await pool.query(
+    // 3. Mark member as paid inside the same transaction
+    await connection.query(
       `UPDATE bill_split_members 
        SET has_paid = TRUE, paid_at = NOW(), txn_reference = ? 
-       WHERE member_id = ?`,
+       WHERE member_id = ? AND has_paid = FALSE`,
       [paymentResult.txn_reference, membership.member_id]
     );
 
-    // 4. Check if all members have paid
-    const [unpaid] = await pool.query(
-      `SELECT COUNT(*) as count FROM bill_split_members WHERE split_id = ? AND has_paid = FALSE`,
+    // 4. Lock and check if all members have paid
+    const [unpaid] = await connection.query(
+      `SELECT COUNT(*) AS count 
+       FROM bill_split_members 
+       WHERE split_id = ? AND has_paid = FALSE
+       FOR UPDATE`,
       [splitId]
     );
 
     let isFullySettled = false;
     if (unpaid[0].count === 0) {
-      await pool.query(`UPDATE bill_splits SET status = 'SETTLED' WHERE split_id = ?`, [splitId]);
+      await connection.query(`UPDATE bill_splits SET status = 'SETTLED' WHERE split_id = ?`, [splitId]);
       isFullySettled = true;
     }
 
-    // 5. Notify creator
-    const [userRow] = await pool.query('SELECT name FROM users WHERE user_id = ?', [userId]);
+    // 5. Notify creator inside the same transaction
+    const [userRow] = await connection.query('SELECT name FROM users WHERE user_id = ?', [userId]);
     const userName = userRow[0]?.name || 'Friend';
 
-    await pool.query(
+    await connection.query(
       `INSERT INTO notifications (user_id, title, message, type)
        VALUES (?, 'Bill Share Paid', ?, 'PAYMENT_RECEIVED')`,
       [
@@ -293,6 +317,9 @@ async function settleShare(req, res, next) {
         `${userName} paid ₹${parseFloat(membership.share_amount).toFixed(2)} for "${membership.title}". Ref: ${paymentResult.txn_reference}`
       ]
     );
+
+    // 6. Commit payment, member status, split status, and notification atomically
+    await connection.commit();
 
     return successResponse(res, {
       split_id: splitId,
@@ -302,7 +329,10 @@ async function settleShare(req, res, next) {
       payment: paymentResult
     }, `Successfully paid ₹${parseFloat(membership.share_amount).toFixed(2)} share to ${membership.creator_name}!`);
   } catch (error) {
+    await connection.rollback();
     next(error);
+  } finally {
+    connection.release();
   }
 }
 

@@ -1,11 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { 
-  Users, IndianRupee, Check, AlertCircle, Plus, 
-  Clock, CheckCircle2, ChevronRight, X, RefreshCw, KeyRound, ShieldCheck, Lock, Search
+  Users, IndianRupee, Check, AlertCircle, 
+  X, RefreshCw, KeyRound, Lock, Search
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
 import { playSuccessChime, playErrorChime } from '../utils/audioChimes';
+import useEscapeKey from '../hooks/useEscapeKey';
 
 export default function SplitBillModal({ isOpen, onClose, onSplitCreated }) {
   const { user } = useAuth();
@@ -30,17 +31,7 @@ export default function SplitBillModal({ isOpen, onClose, onSplitCreated }) {
   const [isSettling, setIsSettling] = useState(false);
   const [settleError, setSettleError] = useState('');
 
-  useEffect(() => {
-    if (isOpen) {
-      fetchContacts();
-      fetchSplits();
-      setErrorMessage('');
-      setSuccessMessage('');
-      setFriendSearch('');
-    }
-  }, [isOpen]);
-
-  const fetchContacts = async () => {
+  const fetchContacts = useCallback(async () => {
     try {
       // Fetch both saved contacts and all registered peer users
       const [contactsRes, searchRes] = await Promise.all([
@@ -102,9 +93,9 @@ export default function SplitBillModal({ isOpen, onClose, onSplitCreated }) {
     } catch (err) {
       console.error('Failed to load contacts:', err);
     }
-  };
+  }, [user?.user_id]);
 
-  const fetchSplits = async () => {
+  const fetchSplits = useCallback(async () => {
     try {
       setLoadingSplits(true);
       const res = await api.get('/splits');
@@ -117,7 +108,17 @@ export default function SplitBillModal({ isOpen, onClose, onSplitCreated }) {
     } finally {
       setLoadingSplits(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    if (isOpen) {
+      fetchContacts();
+      fetchSplits();
+      setErrorMessage('');
+      setSuccessMessage('');
+      setFriendSearch('');
+    }
+  }, [isOpen, fetchContacts, fetchSplits]);
 
   const toggleFriend = (userId) => {
     const id = Number(userId);
@@ -127,15 +128,37 @@ export default function SplitBillModal({ isOpen, onClose, onSplitCreated }) {
     );
   };
 
-  const filteredContacts = contacts.filter(c => {
-    if (!friendSearch.trim()) return true;
+  const filteredContacts = useMemo(() => {
+    if (!friendSearch.trim()) return contacts;
     const term = friendSearch.toLowerCase().trim();
-    return (c.name || '').toLowerCase().includes(term) || (c.upi_id || '').toLowerCase().includes(term);
-  });
+    return contacts.filter(
+      (c) =>
+        (c.name || '').toLowerCase().includes(term) ||
+        (c.upi_id || '').toLowerCase().includes(term)
+    );
+  }, [contacts, friendSearch]);
 
-  const numTotal = parseFloat(totalAmount) || 0;
+  const trimmedAmount = String(totalAmount).trim();
+  const parsedTotal = parseFloat(totalAmount);
+  const isAmountEntered = trimmedAmount !== '';
+  const isValidAmount = Number.isFinite(parsedTotal) && parsedTotal >= 1;
+  const numTotal = isValidAmount ? parsedTotal : 0;
   const totalPeople = selectedFriends.length + 1; // friends + you
-  const perPersonShare = totalPeople > 0 ? (numTotal / totalPeople).toFixed(2) : '0.00';
+  const friendLabel = selectedFriends.length === 1 ? 'friend' : 'friends';
+
+  const sharePreview = useMemo(() => {
+    if (!isValidAmount || totalPeople <= 0) return null;
+    const totalPaise = Math.round(parsedTotal * 100);
+    const basePaise = Math.floor(totalPaise / totalPeople);
+    const remainderPaise = totalPaise - basePaise * totalPeople;
+    const creatorPaise = basePaise + (remainderPaise > 0 ? 1 : 0);
+    return {
+      baseShare: (basePaise / 100).toFixed(2),
+      creatorShare: (creatorPaise / 100).toFixed(2),
+      remainderAmount: (remainderPaise / 100).toFixed(2),
+      hasRemainder: remainderPaise > 0
+    };
+  }, [isValidAmount, parsedTotal, totalPeople]);
 
   const handleCreateSplit = async (e) => {
     e.preventDefault();
@@ -157,8 +180,8 @@ export default function SplitBillModal({ isOpen, onClose, onSplitCreated }) {
       return;
     }
 
-    if (!creatorPin || creatorPin.trim().length !== 4) {
-      setErrorMessage('Please enter your 4-digit UPI PIN (Demo: 1234) to authorize.');
+    if (!/^\d{4}$/.test(creatorPin.trim())) {
+      setErrorMessage('Please enter your 4-digit numeric UPI PIN (Demo: 1234) to authorize.');
       return;
     }
 
@@ -174,7 +197,10 @@ export default function SplitBillModal({ isOpen, onClose, onSplitCreated }) {
       const isSuccess = res.success !== undefined ? res.success : res.data?.success;
       if (isSuccess || res.split_id || res.data?.split_id) {
         playSuccessChime();
-        setSuccessMessage(`Split created! ₹${perPersonShare} requested from ${selectedFriends.length} friends.`);
+        const createdBaseShare = Number(
+          res.data?.per_person_amount ?? res.per_person_amount ?? sharePreview?.baseShare ?? 0
+        ).toFixed(2);
+        setSuccessMessage(`Split created! ₹${createdBaseShare} base share requested from ${selectedFriends.length} ${friendLabel}.`);
         setTitle('');
         setTotalAmount('');
         setSelectedFriends([]);
@@ -198,8 +224,8 @@ export default function SplitBillModal({ isOpen, onClose, onSplitCreated }) {
     if (!settlingSplit) return;
     setSettleError('');
 
-    if (!pin || pin.trim().length !== 4) {
-      setSettleError('Please enter your 4-digit UPI PIN (Demo: 1234).');
+    if (!/^\d{4}$/.test(pin.trim())) {
+      setSettleError('Please enter your 4-digit numeric UPI PIN (Demo: 1234).');
       return;
     }
 
@@ -236,11 +262,24 @@ export default function SplitBillModal({ isOpen, onClose, onSplitCreated }) {
     return colors[hash % colors.length];
   };
 
+  useEscapeKey(isOpen && !isSubmitting && !isSettling, () => {
+    if (settlingSplit) {
+      setSettlingSplit(null);
+    } else {
+      onClose();
+    }
+  });
+
   if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/70 backdrop-blur-md flex items-center justify-center p-4">
-      <div className="relative w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden animate-pop-in">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="split-modal-title"
+        className="relative w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden animate-pop-in"
+      >
         
         {/* Header */}
         <div className="bg-slate-900 text-white p-5 flex items-center justify-between">
@@ -249,13 +288,16 @@ export default function SplitBillModal({ isOpen, onClose, onSplitCreated }) {
               <Users className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base font-bold">Split with Friends</h2>
+              <h2 id="split-modal-title" className="text-base font-bold">Split with Friends</h2>
               <p className="text-xs text-slate-400">Equal split calculator & UPI tracker</p>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1.5 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition-colors"
+            disabled={isSubmitting || isSettling}
+            aria-label="Close split bill modal"
+            className="p-1.5 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition-colors disabled:opacity-40"
           >
             <X className="w-5 h-5" />
           </button>
@@ -297,7 +339,7 @@ export default function SplitBillModal({ isOpen, onClose, onSplitCreated }) {
           <form onSubmit={handleCreateSplit} className="p-6 space-y-4">
             
             {/* Quick Chips */}
-            <div className="flex gap-1.5 overflow-x-auto pb-1 scrollbar-thin text-[11px]">
+            <div className="flex gap-1.5 overflow-x-auto pb-1 text-[11px]">
               {['🍕 Dinner & Drinks', '✈️ Weekend Trip', '🏠 Flat Rent / Bills', '🎬 Movie & Snacks'].map(preset => (
                 <button
                   type="button"
@@ -391,7 +433,7 @@ export default function SplitBillModal({ isOpen, onClose, onSplitCreated }) {
               </div>
 
               {/* Friends List */}
-              <div className="max-h-48 overflow-y-auto space-y-1.5 p-2 rounded-2xl border border-slate-200 bg-slate-50/50 scrollbar-thin">
+              <div className="max-h-48 overflow-y-auto space-y-1.5 p-2 rounded-2xl border border-slate-200 bg-slate-50/50">
                 {filteredContacts.length === 0 ? (
                   <div className="py-6 text-center text-xs text-slate-400">
                     No matching friends found.
@@ -436,20 +478,45 @@ export default function SplitBillModal({ isOpen, onClose, onSplitCreated }) {
             </div>
 
             {/* Real-time Calculation Summary Box */}
-            <div className="p-3.5 rounded-2xl bg-blue-50/70 border border-blue-100 flex items-center justify-between">
-              <div>
-                <div className="text-[11px] text-slate-500 font-semibold">
-                  Split between <strong className="text-blue-700">{totalPeople} people</strong> (You + {selectedFriends.length} friends)
-                </div>
-                <div className="text-xs font-medium text-slate-700 mt-0.5">
-                  Your share: <span className="font-bold text-slate-900">₹{perPersonShare}</span> (Marked paid)
+            {isAmountEntered && !isValidAmount ? (
+              <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 flex items-center gap-2 text-xs text-rose-700 font-semibold">
+                <AlertCircle className="w-4 h-4 text-rose-600 flex-shrink-0" />
+                <span>Total bill amount must be at least ₹1.00 to calculate participant shares.</span>
+              </div>
+            ) : !sharePreview ? (
+              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between text-xs text-slate-600">
+                <div>
+                  <div className="text-[11px] text-slate-500 font-semibold">
+                    Split between <strong className="text-slate-700">{totalPeople} people</strong> (You + {selectedFriends.length} {friendLabel})
+                  </div>
+                  <div className="mt-0.5 text-slate-500">
+                    Enter a bill amount above to preview per-person shares.
+                  </div>
                 </div>
               </div>
-              <div className="text-right">
-                <div className="text-[10px] text-blue-600 uppercase font-bold tracking-wider">Per Person</div>
-                <div className="text-xl font-black text-blue-700">₹{perPersonShare}</div>
+            ) : (
+              <div className="p-3.5 rounded-2xl bg-blue-50/70 border border-blue-100 flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-[11px] text-slate-500 font-semibold">
+                    Split between <strong className="text-blue-700">{totalPeople} people</strong> (You + {selectedFriends.length} {friendLabel})
+                  </div>
+                  <div className="text-xs font-medium text-slate-700 mt-0.5">
+                    Your share: <span className="font-bold text-slate-900">₹{sharePreview.creatorShare}</span> (Marked paid)
+                    {sharePreview.hasRemainder && (
+                      <span className="ml-1 text-[10px] text-blue-700 font-semibold">
+                        • ₹{sharePreview.remainderAmount} rounding reconciled
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div className="text-right flex-shrink-0">
+                  <div className="text-[10px] text-blue-600 uppercase font-bold tracking-wider">
+                    {sharePreview.hasRemainder ? 'Base Share' : 'Per Person'}
+                  </div>
+                  <div className="text-xl font-black text-blue-700">₹{sharePreview.baseShare}</div>
+                </div>
               </div>
-            </div>
+            )}
 
             {/* UPI PIN Authorization Input for Creator */}
             <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
@@ -472,11 +539,14 @@ export default function SplitBillModal({ isOpen, onClose, onSplitCreated }) {
 
               <input
                 type="password"
+                inputMode="numeric"
+                pattern="\d{4}"
                 maxLength={4}
                 required
                 placeholder="••••"
+                aria-label="4-digit UPI PIN"
                 value={creatorPin}
-                onChange={(e) => setCreatorPin(e.target.value.replace(/\D/g, ''))}
+                onChange={(e) => setCreatorPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
                 className="w-full py-2.5 px-3 text-center text-lg font-black tracking-[0.4em] rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-slate-900"
               />
             </div>
@@ -499,7 +569,7 @@ export default function SplitBillModal({ isOpen, onClose, onSplitCreated }) {
             {/* Submit Button */}
             <button
               type="submit"
-              disabled={isSubmitting || selectedFriends.length === 0 || numTotal <= 0}
+              disabled={isSubmitting || selectedFriends.length === 0 || !isValidAmount}
               className="w-full py-3 px-4 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-lg shadow-blue-500/20 transition-all flex items-center justify-center gap-2 disabled:opacity-50"
             >
               {isSubmitting ? (
@@ -521,7 +591,7 @@ export default function SplitBillModal({ isOpen, onClose, onSplitCreated }) {
         {/* TAB 2: ACTIVE & SETTLED SPLITS LIST                     */}
         {/* ======================================================== */}
         {activeTab === 'LIST' && (
-          <div className="p-5 max-h-[460px] overflow-y-auto space-y-3.5 scrollbar-thin">
+          <div className="p-5 max-h-[460px] overflow-y-auto space-y-3.5">
             {loadingSplits ? (
               <div className="py-16 text-center text-slate-400 flex flex-col items-center gap-2">
                 <RefreshCw className="w-6 h-6 animate-spin text-blue-600" />
@@ -594,6 +664,7 @@ export default function SplitBillModal({ isOpen, onClose, onSplitCreated }) {
                         >
                           <span className={`w-1.5 h-1.5 rounded-full ${member.has_paid ? 'bg-emerald-500' : 'bg-amber-500'}`} />
                           <span>{member.is_creator ? `${member.name} (Creator)` : member.name}</span>
+                          <span className="text-slate-500">₹{member.share_amount.toFixed(2)}</span>
                           <span className="font-bold">{member.has_paid ? '✓' : 'Pending'}</span>
                         </div>
                       ))}
@@ -607,7 +678,7 @@ export default function SplitBillModal({ isOpen, onClose, onSplitCreated }) {
                           className="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-md shadow-emerald-600/20 transition-all flex items-center justify-center gap-1.5"
                         >
                           <IndianRupee className="w-3.5 h-3.5" />
-                          <span>Pay Your Share (₹{split.per_person_amount.toFixed(2)})</span>
+                          <span>Pay Your Share (₹{(split.my_status?.share_amount ?? split.per_person_amount).toFixed(2)})</span>
                         </button>
                       </div>
                     )}
@@ -631,19 +702,22 @@ export default function SplitBillModal({ isOpen, onClose, onSplitCreated }) {
               <div>
                 <h3 className="text-sm font-bold text-slate-900">Authorize Bill Settlement</h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Paying <strong>₹{settlingSplit.per_person_amount.toFixed(2)}</strong> to {settlingSplit.creator.name}
+                  Paying <strong>₹{(settlingSplit.my_status?.share_amount ?? settlingSplit.per_person_amount).toFixed(2)}</strong> to {settlingSplit.creator.name}
                 </p>
               </div>
 
               <form onSubmit={handleSettleShare} className="space-y-3">
                 <input
                   type="password"
+                  inputMode="numeric"
+                  pattern="\d{4}"
                   maxLength={4}
                   autoFocus
                   required
                   placeholder="••••"
+                  aria-label="4-digit UPI PIN to settle share"
                   value={pin}
-                  onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
+                  onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
                   className="w-full py-2.5 text-center text-lg font-black tracking-[0.4em] rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
                 />
 

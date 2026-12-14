@@ -1,33 +1,98 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { CreditCard, Lock, Mail, User, Phone, ArrowRight, AlertCircle, Sparkles, CheckCircle2 } from 'lucide-react';
+import { CreditCard, Lock, Mail, User, Phone, ArrowRight, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PHONE_REGEX = /^\d{10}$/;
+const UPI_REGEX = /^[a-zA-Z0-9._-]{2,}@[a-zA-Z0-9.-]{2,}$/;
 
 export default function Register() {
   const { register } = useAuth();
+  const toast = useToast();
   const navigate = useNavigate();
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [upiId, setUpiId] = useState('');
-  const [password, setPassword] = useState('Demo@1234');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [fieldErrors, setFieldErrors] = useState({});
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
+  const clearFieldError = (field) => {
+    setFieldErrors((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  };
+
+  const validateForm = () => {
+    const errors = {};
+    const cleanName = name.trim();
+    const cleanEmail = email.trim();
+    const cleanPhone = phone.trim();
+    const cleanUpi = upiId.trim();
+
+    if (!cleanName) {
+      errors.name = 'Full name is required.';
+    }
+
+    if (!cleanEmail) {
+      errors.email = 'Email address is required.';
+    } else if (!EMAIL_REGEX.test(cleanEmail)) {
+      errors.email = 'Please enter a valid email address.';
+    }
+
+    if (!cleanPhone) {
+      errors.phone = 'Phone number is required.';
+    } else if (!PHONE_REGEX.test(cleanPhone)) {
+      errors.phone = 'Phone number must be exactly 10 digits.';
+    }
+
+    if (cleanUpi && !UPI_REGEX.test(cleanUpi)) {
+      errors.upiId = 'Enter a valid UPI ID (e.g. rohan@smartpay).';
+    }
+
+    if (!password) {
+      errors.password = 'Password is required.';
+    } else if (password.length < 6) {
+      errors.password = 'Password must be at least 6 characters long.';
+    }
+
+    if (!confirmPassword) {
+      errors.confirmPassword = 'Please confirm your password.';
+    } else if (confirmPassword !== password) {
+      errors.confirmPassword = 'Passwords do not match.';
+    }
+
+    setFieldErrors(errors);
+    return Object.keys(errors).length === 0;
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setLoading(true);
     setErrorMessage('');
 
+    if (!validateForm()) {
+      return;
+    }
+
+    setLoading(true);
     try {
       await register({
-        name,
-        email,
-        phone,
-        upi_id: upiId || undefined,
+        name: name.trim(),
+        email: email.trim(),
+        phone: phone.trim(),
+        upi_id: upiId.trim() || undefined,
         password
       });
+      toast?.success('Demo account created! ₹10,000.00 credited.');
       navigate('/');
     } catch (err) {
       setErrorMessage(err.message || 'Registration failed.');
@@ -64,87 +129,185 @@ export default function Register() {
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-3.5">
+          <form onSubmit={handleSubmit} noValidate className="space-y-3.5">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label htmlFor="register-name" className="block text-xs font-semibold text-slate-700 mb-1">
                 Full Name
               </label>
               <div className="relative">
                 <User className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                 <input
+                  id="register-name"
                   type="text"
                   value={name}
-                  onChange={(e) => setName(e.target.value)}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    clearFieldError('name');
+                  }}
                   placeholder="e.g. Rohan Gupta"
-                  className="w-full pl-10 pr-4 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/30 text-slate-900"
+                  aria-invalid={!!fieldErrors.name}
+                  className={`w-full pl-10 pr-4 py-2 text-xs rounded-xl border focus:outline-none focus:ring-2 text-slate-900 ${
+                    fieldErrors.name
+                      ? 'border-rose-400 focus:ring-rose-500/30'
+                      : 'border-slate-200 focus:ring-blue-500/30'
+                  }`}
                   required
                 />
               </div>
+              {fieldErrors.name && (
+                <p className="mt-1 text-[11px] font-medium text-rose-600">{fieldErrors.name}</p>
+              )}
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label htmlFor="register-email" className="block text-xs font-semibold text-slate-700 mb-1">
                 Email Address
               </label>
               <div className="relative">
                 <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                 <input
+                  id="register-email"
                   type="email"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="rohan@smartpay.demo"
-                  className="w-full pl-10 pr-4 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/30 text-slate-900"
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    clearFieldError('email');
+                  }}
+                  placeholder="rohan@example.com"
+                  aria-invalid={!!fieldErrors.email}
+                  className={`w-full pl-10 pr-4 py-2 text-xs rounded-xl border focus:outline-none focus:ring-2 text-slate-900 ${
+                    fieldErrors.email
+                      ? 'border-rose-400 focus:ring-rose-500/30'
+                      : 'border-slate-200 focus:ring-blue-500/30'
+                  }`}
                   required
                 />
               </div>
+              {fieldErrors.email && (
+                <p className="mt-1 text-[11px] font-medium text-rose-600">{fieldErrors.email}</p>
+              )}
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label htmlFor="register-phone" className="block text-xs font-semibold text-slate-700 mb-1">
                   Phone Number
                 </label>
                 <div className="relative">
                   <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                   <input
+                    id="register-phone"
                     type="tel"
+                    inputMode="numeric"
+                    maxLength={10}
                     value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
+                    onChange={(e) => {
+                      setPhone(e.target.value.replace(/\D/g, '').slice(0, 10));
+                      clearFieldError('phone');
+                    }}
                     placeholder="9876500001"
-                    className="w-full pl-10 pr-4 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/30 text-slate-900"
+                    aria-invalid={!!fieldErrors.phone}
+                    className={`w-full pl-10 pr-4 py-2 text-xs rounded-xl border focus:outline-none focus:ring-2 text-slate-900 ${
+                      fieldErrors.phone
+                        ? 'border-rose-400 focus:ring-rose-500/30'
+                        : 'border-slate-200 focus:ring-blue-500/30'
+                    }`}
                     required
                   />
                 </div>
+                {fieldErrors.phone && (
+                  <p className="mt-1 text-[11px] font-medium text-rose-600">{fieldErrors.phone}</p>
+                )}
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label htmlFor="register-upi" className="block text-xs font-semibold text-slate-700 mb-1">
                   Custom UPI ID (Optional)
                 </label>
                 <input
+                  id="register-upi"
                   type="text"
                   value={upiId}
-                  onChange={(e) => setUpiId(e.target.value)}
+                  onChange={(e) => {
+                    setUpiId(e.target.value);
+                    clearFieldError('upiId');
+                  }}
                   placeholder="rohan@smartpay"
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/30 text-slate-900"
+                  aria-invalid={!!fieldErrors.upiId}
+                  className={`w-full px-3 py-2 text-xs rounded-xl border focus:outline-none focus:ring-2 text-slate-900 ${
+                    fieldErrors.upiId
+                      ? 'border-rose-400 focus:ring-rose-500/30'
+                      : 'border-slate-200 focus:ring-blue-500/30'
+                  }`}
                 />
+                {fieldErrors.upiId && (
+                  <p className="mt-1 text-[11px] font-medium text-rose-600">{fieldErrors.upiId}</p>
+                )}
               </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Password
-              </label>
-              <div className="relative">
-                <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full pl-10 pr-4 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/30 text-slate-900"
-                  required
-                />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label htmlFor="register-password" className="block text-xs font-semibold text-slate-700 mb-1">
+                  Password (min. 6 chars)
+                </label>
+                <div className="relative">
+                  <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                  <input
+                    id="register-password"
+                    name="password"
+                    type="password"
+                    autoComplete="new-password"
+                    value={password}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      clearFieldError('password');
+                      clearFieldError('confirmPassword');
+                    }}
+                    placeholder="••••••••"
+                    aria-invalid={!!fieldErrors.password}
+                    className={`w-full pl-10 pr-4 py-2 text-xs rounded-xl border focus:outline-none focus:ring-2 text-slate-900 ${
+                      fieldErrors.password
+                        ? 'border-rose-400 focus:ring-rose-500/30'
+                        : 'border-slate-200 focus:ring-blue-500/30'
+                    }`}
+                    required
+                  />
+                </div>
+                {fieldErrors.password && (
+                  <p className="mt-1 text-[11px] font-medium text-rose-600">{fieldErrors.password}</p>
+                )}
+              </div>
+
+              <div>
+                <label htmlFor="register-confirm-password" className="block text-xs font-semibold text-slate-700 mb-1">
+                  Confirm Password
+                </label>
+                <div className="relative">
+                  <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                  <input
+                    id="register-confirm-password"
+                    name="confirmPassword"
+                    type="password"
+                    autoComplete="new-password"
+                    value={confirmPassword}
+                    onChange={(e) => {
+                      setConfirmPassword(e.target.value);
+                      clearFieldError('confirmPassword');
+                    }}
+                    placeholder="••••••••"
+                    aria-invalid={!!fieldErrors.confirmPassword}
+                    className={`w-full pl-10 pr-4 py-2 text-xs rounded-xl border focus:outline-none focus:ring-2 text-slate-900 ${
+                      fieldErrors.confirmPassword
+                        ? 'border-rose-400 focus:ring-rose-500/30'
+                        : 'border-slate-200 focus:ring-blue-500/30'
+                    }`}
+                    required
+                  />
+                </div>
+                {fieldErrors.confirmPassword && (
+                  <p className="mt-1 text-[11px] font-medium text-rose-600">{fieldErrors.confirmPassword}</p>
+                )}
               </div>
             </div>
 

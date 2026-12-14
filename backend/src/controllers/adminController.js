@@ -1,5 +1,6 @@
 const { pool } = require('../config/db');
 const { successResponse } = require('../utils/response');
+const { maskAccountNumber } = require('../utils/masking');
 
 /**
  * Get System-wide Aggregated Statistics
@@ -115,10 +116,15 @@ async function getAllUsers(req, res, next) {
        ORDER BY u.user_id ASC`
     );
 
-    return successResponse(res, rows.map(u => ({
-      ...u,
-      balance: parseFloat(u.balance)
-    })));
+    return successResponse(res, rows.map(u => {
+      const maskedAccount = u.account_number ? maskAccountNumber(u.account_number) : null;
+      return {
+        ...u,
+        account_number: maskedAccount,
+        masked_account_number: maskedAccount,
+        balance: parseFloat(u.balance)
+      };
+    }));
   } catch (error) {
     next(error);
   }

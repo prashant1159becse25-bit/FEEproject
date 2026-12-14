@@ -16,7 +16,7 @@ const errorResponse = (res, message = 'An error occurred', statusCode = 400, det
     message
   };
 
-  if (details && process.env.NODE_ENV !== 'production') {
+  if (details && process.env.NODE_ENV === 'development') {
     payload.details = details;
   }
 

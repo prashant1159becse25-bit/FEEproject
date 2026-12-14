@@ -1,7 +1,10 @@
 import axios from 'axios';
 
+const envApiUrl = import.meta.env.VITE_API_URL?.trim();
+const baseURL = envApiUrl ? envApiUrl.replace(/\/+$/, '') : '/api';
+
 const api = axios.create({
-  baseURL: '/api',
+  baseURL,
   headers: {
     'Content-Type': 'application/json'
   }
@@ -24,8 +27,10 @@ api.interceptors.response.use(
   (response) => response.data,
   (error) => {
     const message = error.response?.data?.message || error.message || 'An unexpected error occurred';
-    if (error.response?.status === 401) {
-      // Clear token if expired or unauthorized
+    const isPinFailure = /upi\s*pin/i.test(message);
+
+    if (error.response?.status === 401 && !isPinFailure) {
+      // Clear token if session expired or JWT unauthorized (never for UPI PIN errors)
       if (!window.location.pathname.includes('/login') && !window.location.pathname.includes('/register')) {
         localStorage.removeItem('smartpay_token');
         localStorage.removeItem('smartpay_user');

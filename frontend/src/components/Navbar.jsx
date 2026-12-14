@@ -24,7 +24,7 @@ export default function Navbar({ onToggleSidebar, isSidebarOpen }) {
         if (isMounted && res.success) {
           setUnreadCount(res.data.unread_count || 0);
         }
-      } catch (e) {
+      } catch {
         // silent fail for polling
       }
     }
@@ -71,54 +71,57 @@ export default function Navbar({ onToggleSidebar, isSidebarOpen }) {
                     Simulator
                   </span>
                 </div>
-                <span className="text-[11px] text-slate-600 -mt-0.5">Educational UPI & AI</span>
+                <span className="text-[11px] text-slate-600 -mt-0.5">Educational UPI Simulator</span>
               </div>
             </Link>
           </div>
 
-          {/* Center: Demo Account Quick Switcher (Highlighted for Viva/Presentation) */}
+          {/* Center: SmartPay Account Quick Switcher */}
           <div className="relative hidden md:block">
             <button
               onClick={() => setShowDemoMenu(!showDemoMenu)}
               className="flex items-center gap-2 px-3 py-1.5 text-xs font-medium rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 transition-colors"
-              title="Quickly switch between demo accounts"
+              title="Quickly switch between SmartPay accounts"
             >
               <ArrowRightLeft className="w-3.5 h-3.5 text-blue-600" />
-              <span>Demo User: <strong className="text-slate-900">{user?.name?.split(' ')[0]}</strong></span>
+              <span>Account: <strong className="text-slate-900">{user?.name?.split(' ')[0]}</strong></span>
               <ChevronDown className="w-3.5 h-3.5 text-slate-600" />
             </button>
 
             {showDemoMenu && (
-              <div className="absolute left-1/2 -translate-x-1/2 mt-2 w-72 bg-white rounded-2xl shadow-xl border border-slate-200 py-2 z-50 animate-in fade-in slide-in-from-top-2">
+              <div className="absolute left-1/2 -translate-x-1/2 mt-2 w-72 bg-white rounded-2xl shadow-xl border border-slate-200 py-2 z-50 animate-slide-down">
                 <div className="px-3 py-1.5 border-b border-slate-100 text-[11px] font-semibold uppercase tracking-wider text-slate-600">
-                  Switch Demo Identity (1-Click)
+                  Switch SmartPay Identity (1-Click)
                 </div>
                 <div className="max-h-64 overflow-y-auto divide-y divide-slate-50">
-                  {demoUsers.map((u) => (
-                    <button
-                      key={u.email}
-                      onClick={() => {
-                        setShowDemoMenu(false);
-                        quickSwitch(u.email);
-                      }}
-                      className={`w-full text-left px-3 py-2 flex items-center justify-between hover:bg-blue-50 transition-colors ${
-                        user?.email === u.email ? 'bg-blue-50/70' : ''
-                      }`}
-                    >
-                      <div>
-                        <div className="text-xs font-semibold text-slate-900 flex items-center gap-1.5">
-                          {u.name}
-                          {u.role === 'admin' && (
-                            <span className="text-[9px] bg-purple-100 text-purple-700 px-1 rounded font-bold">Admin</span>
-                          )}
+                  {demoUsers.map((u) => {
+                    const isCurrent = user?.upi_id === u.upi;
+                    return (
+                      <button
+                        key={u.upi}
+                        onClick={() => {
+                          setShowDemoMenu(false);
+                          quickSwitch(u.upi);
+                        }}
+                        className={`w-full text-left px-3 py-2 flex items-center justify-between hover:bg-blue-50 transition-colors ${
+                          isCurrent ? 'bg-blue-50/70' : ''
+                        }`}
+                      >
+                        <div>
+                          <div className="text-xs font-semibold text-slate-900 flex items-center gap-1.5">
+                            {u.name}
+                            {u.role === 'admin' && (
+                              <span className="text-[9px] bg-purple-100 text-purple-700 px-1 rounded font-bold">Admin</span>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-slate-600 font-mono">{u.upi}</div>
                         </div>
-                        <div className="text-[11px] text-slate-600">{u.desc}</div>
-                      </div>
-                      {user?.email === u.email && (
-                        <span className="w-2 h-2 rounded-full bg-blue-600"></span>
-                      )}
-                    </button>
-                  ))}
+                        {isCurrent && (
+                          <span className="w-2 h-2 rounded-full bg-blue-600"></span>
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -178,7 +181,7 @@ export default function Navbar({ onToggleSidebar, isSidebarOpen }) {
               </button>
 
               {showUserMenu && (
-                <div className="absolute right-0 mt-2 w-56 bg-white rounded-2xl shadow-xl border border-slate-200 py-2 z-50 animate-in fade-in slide-in-from-top-2">
+                <div className="absolute right-0 mt-2 w-56 bg-white rounded-2xl shadow-xl border border-slate-200 py-2 z-50 animate-slide-down">
                   <div className="px-4 py-2 border-b border-slate-100">
                     <div className="text-xs font-bold text-slate-900 truncate">{user?.name}</div>
                     <div className="text-[11px] text-slate-600 truncate">{user?.upi_id}</div>

@@ -32,7 +32,7 @@ export function playSuccessChime() {
     gain2.connect(ctx.destination);
     osc2.start(ctx.currentTime + 0.12);
     osc2.stop(ctx.currentTime + 0.6);
-  } catch (e) {
+  } catch {
     // Audio contexts may be blocked by browser autoplay policies if not user-initiated
   }
 }
@@ -57,7 +57,7 @@ export function playCashbackChime() {
       osc.start(ctx.currentTime + idx * 0.08);
       osc.stop(ctx.currentTime + idx * 0.08 + 0.35);
     });
-  } catch (e) {
+  } catch {
     // silent fallback
   }
 }
@@ -79,7 +79,7 @@ export function playErrorChime() {
     gain.connect(ctx.destination);
     osc.start(ctx.currentTime);
     osc.stop(ctx.currentTime + 0.3);
-  } catch (e) {
+  } catch {
     // silent fallback
   }
 }

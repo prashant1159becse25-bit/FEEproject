@@ -18,12 +18,27 @@ function errorHandler(err, req, res, next) {
     return errorResponse(res, 'Database validation constraint violated. Please verify transaction amount and balance.', 400);
   }
 
-  // General server error
+  const status = Number.isInteger(err.status) && err.status >= 400 && err.status < 600
+    ? err.status
+    : 500;
+  const isDevelopment = process.env.NODE_ENV === 'development';
+
+  // Never expose internal server errors or stack traces in non-development environments
+  if (status >= 500) {
+    return errorResponse(
+      res,
+      isDevelopment ? (err.message || 'Internal server error occurred.') : 'Internal server error occurred.',
+      status,
+      isDevelopment ? err.stack : null
+    );
+  }
+
+  // Preserve intentional 4xx client-facing validation and authorization messages
   return errorResponse(
     res,
-    err.message || 'Internal server error occurred.',
-    err.status || 500,
-    process.env.NODE_ENV === 'development' ? err.stack : null
+    err.message || 'Request could not be processed.',
+    status,
+    isDevelopment ? err.stack : null
   );
 }
 

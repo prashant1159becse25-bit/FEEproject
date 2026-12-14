@@ -1,10 +1,11 @@
 const express = require('express');
 const cors = require('cors');
-const rateLimit = require('express-rate-limit');
 const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '../.env') });
 
 const { testConnection, pool } = require('./config/db');
+const { getJwtSecret } = require('./middleware/auth');
+const { createGeneralApiLimiter } = require('./middleware/rateLimiters');
 const errorHandler = require('./middleware/errorHandler');
 
 // Route imports
@@ -13,11 +14,11 @@ const accountRoutes = require('./routes/accountRoutes');
 const transactionRoutes = require('./routes/transactionRoutes');
 const contactRoutes = require('./routes/contactRoutes');
 const analyticsRoutes = require('./routes/analyticsRoutes');
-const aiRoutes = require('./routes/aiRoutes');
 const notificationRoutes = require('./routes/notificationRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 const rewardRoutes = require('./routes/rewardRoutes');
 const splitRoutes = require('./routes/splitRoutes');
+const vaultRoutes = require('./routes/vaultRoutes');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -30,20 +31,7 @@ app.use(cors({
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// Rate Limiter for Authentication and Sensitive APIs
-const apiLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 300, // Limit each IP to 300 requests per window
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: {
-    success: false,
-    message: 'Too many requests from this IP, please try again after 15 minutes.'
-  }
-});
-app.use('/api', apiLimiter);
-
-// Health Check Endpoint
+// Health Check Endpoint (exempt from general API rate limiting)
 app.get('/api/health', async (req, res) => {
   try {
     const [rows] = await pool.query('SELECT 1 as is_alive, NOW() as server_time');
@@ -55,13 +43,18 @@ app.get('/api/health', async (req, res) => {
       timestamp: rows[0].server_time
     });
   } catch (error) {
+    console.error('[Health Check Failed]:', error.message);
     res.status(503).json({
       success: false,
       status: 'DOWN',
-      error: error.message
+      message: 'Service temporarily unavailable.'
     });
   }
 });
+
+// Two-Tier Rate Limiter: protects general /api routes while login/register use authLimiter
+const generalApiLimiter = createGeneralApiLimiter();
+app.use('/api', generalApiLimiter);
 
 // REST API Endpoints
 app.use('/api/auth', authRoutes);
@@ -69,11 +62,11 @@ app.use('/api/accounts', accountRoutes);
 app.use('/api/transactions', transactionRoutes);
 app.use('/api/contacts', contactRoutes);
 app.use('/api/analytics', analyticsRoutes);
-app.use('/api/ai', aiRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/rewards', rewardRoutes);
 app.use('/api/splits', splitRoutes);
+app.use('/api/vault', vaultRoutes);
 
 // 404 Route Handler
 app.use('*', (req, res) => {
@@ -86,9 +79,10 @@ app.use('*', (req, res) => {
 // Global Error Handler
 app.use(errorHandler);
 
-// Start Server after verifying Database Connection
+// Start Server after verifying Security Configuration and Database Connection
 async function startServer() {
   try {
+    getJwtSecret();
     await testConnection();
     app.listen(PORT, () => {
       console.log(`=======================================================`);
@@ -97,8 +91,7 @@ async function startServer() {
       console.log(`=======================================================`);
     });
   } catch (error) {
-    console.error('[Server Startup Failure]: Could not connect to MySQL database.');
-    console.error(error.message);
+    console.error('[Server Startup Failure]:', error.message);
     process.exit(1);
   }
 }

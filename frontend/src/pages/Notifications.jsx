@@ -1,33 +1,39 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { 
   Bell, CheckCheck, ArrowUpRight, ArrowDownLeft, 
-  ShieldAlert, Info, Clock, Check 
+  ShieldAlert, Info, Check, AlertCircle, RefreshCw 
 } from 'lucide-react';
 import api from '../services/api';
+import { useToast } from '../context/ToastContext';
 
 export default function Notifications() {
+  const toast = useToast();
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState('');
   const [unreadCount, setUnreadCount] = useState(0);
 
-  useEffect(() => {
-    fetchNotifications();
-  }, []);
-
-  const fetchNotifications = async () => {
+  const fetchNotifications = useCallback(async () => {
     setLoading(true);
+    setErrorMsg('');
     try {
       const res = await api.get('/notifications?limit=50');
       if (res.success) {
         setNotifications(res.data.notifications || []);
         setUnreadCount(res.data.unread_count || 0);
       }
-    } catch (err) {
-      console.error('Failed to fetch notifications:', err);
+    } catch {
+      const friendly = 'Unable to load notifications. Please try again.';
+      setErrorMsg(friendly);
+      toast?.error(friendly);
     } finally {
       setLoading(false);
     }
-  };
+  }, [toast]);
+
+  useEffect(() => {
+    fetchNotifications();
+  }, [fetchNotifications]);
 
   const handleMarkRead = async (notifId) => {
     try {
@@ -36,8 +42,8 @@ export default function Notifications() {
         prev.map(n => (n.notification_id === notifId ? { ...n, is_read: 1 } : n))
       );
       setUnreadCount(prev => Math.max(0, prev - 1));
-    } catch (err) {
-      console.error('Failed to mark read:', err);
+    } catch {
+      toast?.error('Could not mark notification as read.');
     }
   };
 
@@ -46,8 +52,9 @@ export default function Notifications() {
       await api.patch('/notifications/read-all');
       setNotifications(prev => prev.map(n => ({ ...n, is_read: 1 })));
       setUnreadCount(0);
-    } catch (err) {
-      console.error('Failed to mark all read:', err);
+      toast?.success('All notifications marked as read.');
+    } catch {
+      toast?.error('Could not mark all notifications as read.');
     }
   };
 
@@ -94,6 +101,19 @@ export default function Notifications() {
             {[1, 2, 3, 4].map(n => (
               <div key={n} className="h-16 rounded-2xl bg-slate-100 animate-pulse" />
             ))}
+          </div>
+        ) : errorMsg ? (
+          <div className="text-center py-14 px-4 space-y-3">
+            <AlertCircle className="w-10 h-10 text-rose-500 mx-auto" />
+            <div className="text-sm font-bold text-slate-800">{errorMsg}</div>
+            <button
+              type="button"
+              onClick={fetchNotifications}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Retry</span>
+            </button>
           </div>
         ) : notifications.length === 0 ? (
           <div className="text-center py-16 px-4">

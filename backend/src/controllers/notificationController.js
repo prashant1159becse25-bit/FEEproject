@@ -1,4 +1,5 @@
 const { pool } = require('../config/db');
+const { parsePositiveInt, MAX_PAGE_LIMIT } = require('../utils/pagination');
 const { successResponse, errorResponse } = require('../utils/response');
 
 /**
@@ -8,6 +9,7 @@ async function getNotifications(req, res, next) {
   try {
     const userId = req.user.user_id;
     const { limit = 30, unreadOnly = false } = req.query;
+    const safeLimit = parsePositiveInt(limit, 30, MAX_PAGE_LIMIT);
 
     let query = 'SELECT notification_id, title, message, type, is_read, created_at FROM notifications WHERE user_id = ?';
     const params = [userId];
@@ -17,7 +19,7 @@ async function getNotifications(req, res, next) {
     }
 
     query += ' ORDER BY created_at DESC LIMIT ?';
-    params.push(parseInt(limit, 10));
+    params.push(safeLimit);
 
     const [rows] = await pool.query(query, params);
 

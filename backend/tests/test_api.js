@@ -81,6 +81,10 @@ async function runTests() {
       password: 'Demo@1234'
     });
     assert(loginRes.status === 200 && loginRes.body.data.token, 'Demo user Prince logs in successfully');
+    assert(
+      String(loginRes.body.data?.user?.account_number || '').startsWith('•••• •••• '),
+      'Login payload masks bank account number'
+    );
     const princeToken = loginRes.body.data?.token;
     const princeInitialBalance = loginRes.body.data?.user?.balance;
 
@@ -115,7 +119,12 @@ async function runTests() {
     const meRes = await request('GET', '/api/auth/me', null, {
       Authorization: `Bearer ${princeToken}`
     });
-    assert(meRes.status === 200 && meRes.body.data.email === 'prince@smartpay.demo', 'Get /api/auth/me returns authenticated profile');
+    assert(
+      meRes.status === 200 &&
+      meRes.body.data.email === 'prince@smartpay.demo' &&
+      String(meRes.body.data?.account?.account_number || '').startsWith('•••• •••• '),
+      'Get /api/auth/me returns authenticated profile with masked account number'
+    );
 
     // Test 7: Atomic Payment Transfer (Prince sends ₹500 to Ayush)
     console.log('\n[Test Group 3: Payment Transaction (ACID Simulation)]');
@@ -136,7 +145,7 @@ async function runTests() {
     }, {
       Authorization: `Bearer ${princeToken}`
     });
-    assert(badPinRes.status === 401, 'Payment with incorrect UPI PIN is rejected with HTTP 401');
+    assert(badPinRes.status === 400, 'Payment with incorrect UPI PIN is rejected with HTTP 400');
 
     // Test 7b: Payment of ₹500 with Correct PIN
     const paymentAmount = 500.00;
@@ -204,7 +213,7 @@ async function runTests() {
     assert(selfRes.status === 400 || selfRes.body.success === false, 'Self-transfer attempt rejected');
 
     // Test 10: Analytics Summary
-    console.log('\n[Test Group 5: Analytics & AI Integration]');
+    console.log('\n[Test Group 5: Analytics]');
     const analyticsRes = await request('GET', '/api/analytics/summary', null, {
       Authorization: `Bearer ${princeToken}`
     });
@@ -213,25 +222,7 @@ async function runTests() {
       `Analytics summary returns real DB aggregates (Total Spent: ₹${analyticsRes.body.data.total_spent})`
     );
 
-    // Test 11: AI Conversation & Grounded Response
-    const convRes = await request('POST', '/api/ai/conversations', {
-      title: 'Automated Test Conversation'
-    }, {
-      Authorization: `Bearer ${princeToken}`
-    });
-    const convId = convRes.body.data.conversation_id;
-
-    const aiMsgRes = await request('POST', `/api/ai/conversations/${convId}/messages`, {
-      prompt: 'How much did I spend on Food?'
-    }, {
-      Authorization: `Bearer ${princeToken}`
-    });
-    assert(
-      aiMsgRes.status === 200 && aiMsgRes.body.data.assistant_message.content.includes('Food'),
-      'SmartPay AI returns response referencing Food category'
-    );
-
-    // Test 12: Admin Authorization Guard
+    // Test 11: Admin Authorization Guard
     console.log('\n[Test Group 6: Security & Role-based Authorization]');
     const userAdminRes = await request('GET', '/api/admin/statistics', null, {
       Authorization: `Bearer ${princeToken}`
@@ -251,6 +242,16 @@ async function runTests() {
     assert(
       adminStats.status === 200 && adminStats.body.data.total_users > 0,
       `Admin successfully retrieved system stats (Total users: ${adminStats.body.data.total_users})`
+    );
+
+    const adminUsers = await request('GET', '/api/admin/users', null, {
+      Authorization: `Bearer ${adminToken}`
+    });
+    assert(
+      adminUsers.status === 200 &&
+      Array.isArray(adminUsers.body.data) &&
+      adminUsers.body.data.every((u) => !u.account_number || String(u.account_number).startsWith('•••• •••• ')),
+      'Admin user directory returns masked account numbers only'
     );
 
     console.log('\n====================================================');

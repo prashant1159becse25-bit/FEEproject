@@ -1,32 +1,35 @@
-import React, { useState, useRef } from 'react';
+import React, { useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { 
-  Copy, Check, Download, Share2, ArrowDownLeft, 
-  Sparkles, CheckCircle2, ShieldCheck, RefreshCw, UserCheck 
-} from 'lucide-react';
+import { Copy, Check, Download } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import api from '../services/api';
-import TransactionReceiptModal from '../components/TransactionReceiptModal';
+import { useToast } from '../context/ToastContext';
+import { buildSmartPayQrPayload } from '../utils/qrPayload';
 
 export default function ReceiveMoney() {
-  const { user, refreshUser, demoUsers } = useAuth();
+  const { user } = useAuth();
+  const toast = useToast();
   const [copied, setCopied] = useState(false);
-  const [simulatedPayer, setSimulatedPayer] = useState(
-    demoUsers.find(u => u.email !== user?.email)?.email || 'ayush@smartpay.demo'
-  );
-  const [simulatedAmount, setSimulatedAmount] = useState('750');
-  const [simulatedCategory, setSimulatedCategory] = useState('Food');
-  const [isSimulating, setIsSimulating] = useState(false);
-  const [receiptTxn, setReceiptTxn] = useState(null);
-  const [successNotice, setSuccessNotice] = useState('');
-  const qrRef = useRef(null);
+  const [copiedPayload, setCopiedPayload] = useState(false);
+  const [requestAmount, setRequestAmount] = useState('');
 
-  const qrPayload = `smartpay://pay?pa=${encodeURIComponent(user?.upi_id || '')}&pn=${encodeURIComponent(user?.name || '')}&cu=INR`;
+  const qrPayload = buildSmartPayQrPayload({
+    upiId: user?.upi_id || '',
+    name: user?.name || '',
+    amount: requestAmount
+  });
 
   const handleCopyUpi = () => {
     navigator.clipboard.writeText(user?.upi_id || '');
     setCopied(true);
+    toast?.success('SmartPay ID copied!');
     setTimeout(() => setCopied(false), 2000);
+  };
+
+  const handleCopyQrPayload = () => {
+    navigator.clipboard.writeText(qrPayload);
+    setCopiedPayload(true);
+    toast?.success('QR payment link copied!');
+    setTimeout(() => setCopiedPayload(false), 2000);
   };
 
   const handleDownloadQR = () => {
@@ -51,59 +54,6 @@ export default function ReceiveMoney() {
     img.src = 'data:image/svg+xml;base64,' + btoa(svgData);
   };
 
-  // Simulate an incoming payment from another demo user
-  const handleSimulateIncoming = async (e) => {
-    e.preventDefault();
-    setIsSimulating(true);
-    setSuccessNotice('');
-
-    try {
-      // 1. Temporarily log in as the payer to obtain payer token
-      const payerLogin = await api.post('/auth/login', {
-        identifier: simulatedPayer,
-        password: 'Demo@1234'
-      });
-
-      const payerToken = payerLogin.data.token;
-
-      // 2. Execute payment from payer to current user using payer's token
-      const rawRes = await fetch('/api/transactions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${payerToken}`
-        },
-        body: JSON.stringify({
-          receiver: user.upi_id,
-          amount: parseFloat(simulatedAmount),
-          category: simulatedCategory,
-          description: 'Simulated Incoming Transfer for Viva',
-          pin: '1234'
-        })
-      });
-
-      const paymentResult = await rawRes.json();
-
-      if (paymentResult.success) {
-        setSuccessNotice(`Received ₹${parseFloat(simulatedAmount).toLocaleString('en-IN')} from ${paymentResult.data.sender.name}!`);
-        await refreshUser(); // refresh receiver's balance in state
-        setReceiptTxn({
-          ...paymentResult.data,
-          flow_direction: 'RECEIVE',
-          sender_name: paymentResult.data.sender.name,
-          receiver_name: user.name
-        });
-      } else {
-        alert(paymentResult.message || 'Simulation failed');
-      }
-    } catch (err) {
-      console.error('Incoming transfer simulation failed:', err);
-      alert('Simulation error: ' + err.message);
-    } finally {
-      setIsSimulating(false);
-    }
-  };
-
   return (
     <div className="max-w-4xl mx-auto py-2 space-y-6">
       
@@ -114,9 +64,9 @@ export default function ReceiveMoney() {
         </p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
+      <div className="max-w-lg mx-auto">
         
-        {/* Left: Dynamic QR Code Card */}
+        {/* Dynamic QR Code Card */}
         <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-sm text-center flex flex-col items-center">
           
           <div className="flex items-center gap-2 mb-4">
@@ -161,23 +111,50 @@ export default function ReceiveMoney() {
           </div>
 
           <div className="text-[11px] text-slate-600 mt-2">
-            Scan using any SmartPay camera simulator
+            Scan with SmartPay QR Scanner to pay {user?.name?.split(' ')[0]}
           </div>
 
-          <div className="flex gap-2.5 mt-5 w-full">
+          <div className="w-full mt-3 text-left">
+            <label htmlFor="qr-request-amount" className="block text-[11px] font-semibold text-slate-600 mb-1">
+              Optional Preset Amount (₹)
+            </label>
+            <input
+              id="qr-request-amount"
+              type="number"
+              min="1"
+              max="100000"
+              step="any"
+              value={requestAmount}
+              onChange={(e) => setRequestAmount(e.target.value)}
+              placeholder="Leave blank for any amount"
+              className="w-full px-3 py-1.5 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+            />
+          </div>
+
+          <div className="flex gap-2 mt-4 w-full">
             <button
+              type="button"
               onClick={handleDownloadQR}
-              className="flex-1 flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold border border-slate-200 transition-colors"
+              className="flex-1 flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold border border-slate-200 transition-colors"
             >
               <Download className="w-4 h-4" />
               <span>Download QR</span>
             </button>
             <button
+              type="button"
+              onClick={handleCopyQrPayload}
+              className="flex-1 flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold border border-slate-200 transition-colors"
+            >
+              {copiedPayload ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+              <span>{copiedPayload ? 'Copied QR!' : 'Copy QR'}</span>
+            </button>
+            <button
+              type="button"
               onClick={handleCopyUpi}
-              className="flex-1 flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors shadow-sm"
+              className="flex-1 flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors shadow-sm"
             >
               {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-              <span>{copied ? 'Copied!' : 'Copy UPI'}</span>
+              <span>{copied ? 'Copied!' : 'Copy ID'}</span>
             </button>
           </div>
 
@@ -188,115 +165,7 @@ export default function ReceiveMoney() {
           </div>
         </div>
 
-        {/* Right: Interactive Incoming Payment Simulator (Crucial for Viva!) */}
-        <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-sm flex flex-col justify-between">
-          <div>
-            <div className="flex items-center gap-2 mb-2">
-              <Sparkles className="w-5 h-5 text-amber-500" />
-              <h2 className="text-base font-bold text-slate-900">
-                Simulate Incoming Transfer
-              </h2>
-            </div>
-            <p className="text-xs text-slate-500 mb-5">
-              Test receiving money right now without opening a second browser window. 
-              This calls the real backend ACID payment transaction with another demo user as sender.
-            </p>
-
-            {successNotice && (
-              <div className="mb-4 p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
-                <span>{successNotice}</span>
-              </div>
-            )}
-
-            <form onSubmit={handleSimulateIncoming} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Select Payer (Demo User)
-                </label>
-                <select
-                  value={simulatedPayer}
-                  onChange={(e) => setSimulatedPayer(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/30 text-xs font-semibold text-slate-800"
-                >
-                  {demoUsers
-                    .filter(u => u.email !== user?.email)
-                    .map((u) => (
-                      <option key={u.email} value={u.email}>
-                        {u.name} ({u.upi})
-                      </option>
-                    ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Transfer Amount (₹)
-                </label>
-                <input
-                  type="number"
-                  min="1"
-                  max="50000"
-                  value={simulatedAmount}
-                  onChange={(e) => setSimulatedAmount(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/30 text-sm font-bold text-slate-900"
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Category
-                </label>
-                <select
-                  value={simulatedCategory}
-                  onChange={(e) => setSimulatedCategory(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/30 text-xs font-semibold text-slate-800"
-                >
-                  <option value="Food">Food & Dining</option>
-                  <option value="Shopping">Shopping</option>
-                  <option value="Travel">Travel & Cab</option>
-                  <option value="Bills">Bills & Utilities</option>
-                  <option value="Education">Education</option>
-                  <option value="Other">Other</option>
-                </select>
-              </div>
-
-              <button
-                type="submit"
-                disabled={isSimulating}
-                className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-md shadow-emerald-600/20 transition-all flex items-center justify-center gap-2 disabled:opacity-50"
-              >
-                {isSimulating ? (
-                  <>
-                    <RefreshCw className="w-4 h-4 animate-spin" />
-                    <span>Executing MySQL Transaction...</span>
-                  </>
-                ) : (
-                  <>
-                    <ArrowDownLeft className="w-4 h-4 stroke-[2.5]" />
-                    <span>Trigger Incoming ₹{parseFloat(simulatedAmount || 0).toLocaleString('en-IN')}</span>
-                  </>
-                )}
-              </button>
-            </form>
-          </div>
-
-          <div className="mt-6 p-3 rounded-2xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-emerald-600 flex-shrink-0" />
-            <span>Updates sender & receiver MySQL rows with COMMIT / ROLLBACK</span>
-          </div>
-        </div>
-
       </div>
-
-      {/* Transaction Receipt Modal */}
-      {receiptTxn && (
-        <TransactionReceiptModal
-          transaction={receiptTxn}
-          onClose={() => setReceiptTxn(null)}
-        />
-      )}
 
     </div>
   );

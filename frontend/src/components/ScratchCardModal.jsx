@@ -1,29 +1,36 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import confetti from 'canvas-confetti';
-import { Gift, Sparkles, X, Check, Award, ArrowRight, Zap, RefreshCw } from 'lucide-react';
+import { Gift, Sparkles, X, Check, Award, Zap, RefreshCw, AlertCircle } from 'lucide-react';
 import api from '../services/api';
+import { useToast } from '../context/ToastContext';
+import useEscapeKey from '../hooks/useEscapeKey';
 import { playCashbackChime } from '../utils/audioChimes';
 
 export default function ScratchCardModal({ isOpen, onClose, initialRewardId, onRewardClaimed }) {
+  const toast = useToast();
   const [rewards, setRewards] = useState([]);
   const [activeReward, setActiveReward] = useState(null);
   const [loading, setLoading] = useState(true);
   const [claiming, setClaiming] = useState(false);
   const [isRevealed, setIsRevealed] = useState(false);
   const [totalCashback, setTotalCashback] = useState(0);
+  const [errorMsg, setErrorMsg] = useState('');
 
   const canvasRef = useRef(null);
   const isDrawing = useRef(false);
 
-  useEffect(() => {
-    if (isOpen) {
-      fetchRewards();
-    }
-  }, [isOpen, initialRewardId]);
+  useEscapeKey(isOpen && !claiming, onClose);
 
-  const fetchRewards = async () => {
+  const selectCard = useCallback((reward) => {
+    setActiveReward(reward);
+    setIsRevealed(reward.is_scratched);
+    setErrorMsg('');
+  }, []);
+
+  const fetchRewards = useCallback(async () => {
     try {
       setLoading(true);
+      setErrorMsg('');
       const res = await api.get('/rewards');
       const payload = res.data?.rewards ? res.data : (res.data || res);
       const isSuccess = res.success !== undefined ? res.success : res.data?.success;
@@ -49,17 +56,20 @@ export default function ScratchCardModal({ isOpen, onClose, initialRewardId, onR
           selectCard(list[0]);
         }
       }
-    } catch (err) {
-      console.error('Failed to load rewards:', err);
+    } catch {
+      const friendly = 'Unable to load your scratch card rewards. Please try again.';
+      setErrorMsg(friendly);
+      toast?.error(friendly);
     } finally {
       setLoading(false);
     }
-  };
+  }, [initialRewardId, selectCard, toast]);
 
-  const selectCard = (reward) => {
-    setActiveReward(reward);
-    setIsRevealed(reward.is_scratched);
-  };
+  useEffect(() => {
+    if (isOpen) {
+      fetchRewards();
+    }
+  }, [isOpen, fetchRewards]);
 
   // Draw scratch card canvas when activeReward changes
   useEffect(() => {
@@ -69,6 +79,7 @@ export default function ScratchCardModal({ isOpen, onClose, initialRewardId, onR
       const canvas = canvasRef.current;
       if (!canvas) return;
       const ctx = canvas.getContext('2d');
+      if (!ctx) return;
       const width = canvas.width;
       const height = canvas.height;
 
@@ -103,7 +114,7 @@ export default function ScratchCardModal({ isOpen, onClose, initialRewardId, onR
 
       ctx.fillStyle = '#fbbf24';
       ctx.font = 'bold 12px Inter, sans-serif';
-      ctx.fillText('Cashback Guaranteed', width / 2, height / 2 + 35);
+      ctx.fillText('Simulated Reward: ₹1–₹5', width / 2, height / 2 + 35);
     }, 50);
 
     return () => clearTimeout(timer);
@@ -114,6 +125,7 @@ export default function ScratchCardModal({ isOpen, onClose, initialRewardId, onR
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
+    if (!ctx) return;
     const rect = canvas.getBoundingClientRect();
 
     const clientX = e.touches ? e.touches[0].clientX : e.clientX;
@@ -142,7 +154,7 @@ export default function ScratchCardModal({ isOpen, onClose, initialRewardId, onR
       if (transparentCount / totalSampled > 0.35) {
         revealReward();
       }
-    } catch (e) {
+    } catch {
       // In case of canvas security or bounding error
     }
   };
@@ -162,25 +174,33 @@ export default function ScratchCardModal({ isOpen, onClose, initialRewardId, onR
         origin: { y: 0.6 },
         colors: ['#f59e0b', '#10b981', '#3b82f6', '#ec4899', '#fbbf24']
       });
-    } catch (e) {}
+    } catch {
+      // Confetti canvas fallback ignored in restricted environments
+    }
 
     // If reward hasn't been claimed in backend yet, claim it
     if (!activeReward.is_scratched) {
       try {
         setClaiming(true);
+        setErrorMsg('');
         const res = await api.post(`/rewards/${activeReward.reward_id}/scratch`);
         const payload = res.data?.reward_id ? res.data : (res.data || res);
         const isSuccess = res.success !== undefined ? res.success : res.data?.success;
 
         if (isSuccess || payload.new_balance !== undefined) {
+          const creditedAmount = parseFloat(payload.amount ?? activeReward.amount ?? 0);
           // Update local state
-          setActiveReward(prev => ({ ...prev, is_scratched: true }));
-          setRewards(prev => prev.map(r => r.reward_id === activeReward.reward_id ? { ...r, is_scratched: true } : r));
-          setTotalCashback(prev => prev + parseFloat(activeReward.amount));
+          setActiveReward(prev => ({ ...prev, amount: creditedAmount, is_scratched: true }));
+          setRewards(prev => prev.map(r => r.reward_id === activeReward.reward_id ? { ...r, amount: creditedAmount, is_scratched: true } : r));
+          setTotalCashback(prev => prev + creditedAmount);
+          toast?.success(`₹${creditedAmount.toFixed(0)} simulated cashback credited to your account!`);
           if (onRewardClaimed) onRewardClaimed(payload);
         }
       } catch (err) {
-        console.error('Failed to claim reward:', err);
+        const friendly = err.message || 'Could not claim cashback right now. Please try again.';
+        setErrorMsg(friendly);
+        setIsRevealed(false);
+        toast?.error(friendly);
       } finally {
         setClaiming(false);
       }
@@ -191,26 +211,34 @@ export default function ScratchCardModal({ isOpen, onClose, initialRewardId, onR
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/70 backdrop-blur-md flex items-center justify-center p-4">
-      <div className="relative w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden text-center animate-pop-in">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="scratch-modal-title"
+        className="relative w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden text-center animate-pop-in"
+      >
         
         {/* Top Header */}
         <div className="relative bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 text-white p-5">
           <button
+            type="button"
             onClick={onClose}
-            className="absolute top-4 right-4 p-1.5 rounded-full bg-white/10 hover:bg-white/20 transition-colors"
+            disabled={claiming}
+            aria-label="Close scratch card rewards"
+            className="absolute top-4 right-4 p-1.5 rounded-full bg-white/10 hover:bg-white/20 transition-colors disabled:opacity-40"
           >
             <X className="w-5 h-5 text-white" />
           </button>
           
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 text-xs font-semibold backdrop-blur-sm mb-1.5">
             <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-            <span>SmartPay Rewards</span>
+            <span>Simulated SmartPay Rewards</span>
           </div>
 
-          <h2 className="text-xl font-black tracking-tight">Google Pay Digital Scratch Card</h2>
+          <h2 id="scratch-modal-title" className="text-xl font-black tracking-tight">SmartPay Scratch Card</h2>
           
           <div className="mt-3 flex items-center justify-center gap-2 text-xs font-medium text-blue-100">
-            <span>Total Cashback Earned:</span>
+            <span>Total Simulated Cashback:</span>
             <span className="font-extrabold text-amber-300 text-sm">
               ₹{totalCashback.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
             </span>
@@ -219,6 +247,22 @@ export default function ScratchCardModal({ isOpen, onClose, initialRewardId, onR
 
         {/* Card Content Area */}
         <div className="p-6 space-y-5 flex flex-col items-center">
+          {errorMsg && (
+            <div className="w-full p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center justify-between gap-2 text-left">
+              <div className="flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 text-rose-600 flex-shrink-0" />
+                <span>{errorMsg}</span>
+              </div>
+              <button
+                type="button"
+                onClick={fetchRewards}
+                className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold flex-shrink-0"
+              >
+                Retry
+              </button>
+            </div>
+          )}
+
           {loading ? (
             <div className="py-16 text-slate-400 flex flex-col items-center gap-2">
               <RefreshCw className="w-6 h-6 animate-spin text-blue-600" />
@@ -237,7 +281,7 @@ export default function ScratchCardModal({ isOpen, onClose, initialRewardId, onR
                   </div>
 
                   <div className="text-xs font-bold uppercase tracking-wider text-amber-800">
-                    Cashback Won
+                    Simulated Cashback Won
                   </div>
 
                   <div className="text-4xl font-black text-slate-900 tracking-tight my-1">
@@ -245,11 +289,11 @@ export default function ScratchCardModal({ isOpen, onClose, initialRewardId, onR
                   </div>
 
                   <p className="text-[11px] font-semibold text-emerald-700 bg-emerald-100/80 px-2 py-0.5 rounded-full">
-                    ✓ Credited to Bank Account
+                    ✓ Credited to Simulated Account
                   </p>
 
                   <div className="text-[9px] text-amber-900/60 font-mono mt-2">
-                    ACID Atomic Ledger Credit
+                    Simulated Reward (₹1–₹5) • ACID Ledger
                   </div>
                 </div>
 
@@ -298,7 +342,7 @@ export default function ScratchCardModal({ isOpen, onClose, initialRewardId, onR
                   <div className="text-[11px] font-bold text-slate-600 text-left mb-2">
                     Your Reward Cards ({rewards.length})
                   </div>
-                  <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-thin">
+                  <div className="flex gap-2 overflow-x-auto pb-1">
                     {rewards.map((r) => {
                       const isSelected = activeReward.reward_id === r.reward_id;
                       return (
@@ -342,7 +386,7 @@ export default function ScratchCardModal({ isOpen, onClose, initialRewardId, onR
               <div>
                 <p className="text-sm font-bold text-slate-700">No Scratch Cards Yet</p>
                 <p className="text-xs text-slate-500 mt-1">
-                  Send ₹50 or more to any friend or pay a bill to win guaranteed cashback!
+                  Send ₹1 or more to any friend or pay a bill to win simulated cashback up to ₹5 (₹1, ₹2, ₹3, or ₹5)!
                 </p>
               </div>
             </div>

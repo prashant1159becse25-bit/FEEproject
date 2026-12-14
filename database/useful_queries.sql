@@ -114,3 +114,69 @@ FROM transactions t;
 -- UPDATE bank_accounts SET balance = balance - 500 WHERE user_id = 1;
 -- UPDATE bank_accounts SET balance = balance + 500 WHERE user_id = 2;
 -- COMMIT;
+
+-- ---------------------------------------------------------------------
+-- 8. HIGH-SPENDING USERS (GROUP BY, HAVING, SUM)
+-- Purpose: Find users whose total successful sent payments exceed ₹2,000.00
+-- ---------------------------------------------------------------------
+SELECT 
+    u.user_id,
+    u.name AS sender_name,
+    u.upi_id,
+    COUNT(t.transaction_id) AS successful_sent_count,
+    SUM(t.amount) AS total_sent_amount
+FROM users u
+INNER JOIN transactions t ON u.user_id = t.sender_id
+WHERE t.status = 'SUCCESS'
+GROUP BY u.user_id, u.name, u.upi_id
+HAVING SUM(t.amount) > 2000.00
+ORDER BY total_sent_amount DESC;
+
+-- ---------------------------------------------------------------------
+-- 9. HIGH-EXPENDITURE CATEGORIES (GROUP BY, HAVING, SUM, AVG)
+-- Purpose: Find expense categories whose total successful spending exceeds ₹2,000.00
+-- ---------------------------------------------------------------------
+SELECT 
+    t.category,
+    COUNT(t.transaction_id) AS transaction_count,
+    SUM(t.amount) AS total_category_spent,
+    ROUND(AVG(t.amount), 2) AS avg_transaction_amount
+FROM transactions t
+WHERE t.status = 'SUCCESS'
+GROUP BY t.category
+HAVING SUM(t.amount) > 2000.00
+ORDER BY total_category_spent DESC;
+
+-- ---------------------------------------------------------------------
+-- 10. FREQUENT PAYERS BY TRANSACTION COUNT (GROUP BY, HAVING, COUNT)
+-- Purpose: Find users who have made more than 2 successful outgoing transactions
+-- ---------------------------------------------------------------------
+SELECT 
+    u.user_id,
+    u.name AS sender_name,
+    u.upi_id,
+    COUNT(t.transaction_id) AS total_successful_txns,
+    COALESCE(SUM(t.amount), 0.00) AS total_sent_amount
+FROM users u
+INNER JOIN transactions t ON u.user_id = t.sender_id
+WHERE t.status = 'SUCCESS'
+GROUP BY u.user_id, u.name, u.upi_id
+HAVING COUNT(t.transaction_id) > 2
+ORDER BY total_successful_txns DESC, total_sent_amount DESC;
+
+-- ---------------------------------------------------------------------
+-- 11. ACTIVE BILL SPLITS WITH PENDING MEMBERS (GROUP BY, HAVING)
+-- Purpose: Find active bill splits that still have at least 1 unpaid participant
+-- ---------------------------------------------------------------------
+SELECT 
+    s.split_id,
+    s.title AS split_title,
+    s.total_amount,
+    COUNT(m.member_id) AS total_members,
+    SUM(CASE WHEN m.has_paid = FALSE THEN 1 ELSE 0 END) AS unpaid_members
+FROM bill_splits s
+INNER JOIN bill_split_members m ON s.split_id = m.split_id
+WHERE s.status = 'ACTIVE'
+GROUP BY s.split_id, s.title, s.total_amount
+HAVING SUM(CASE WHEN m.has_paid = FALSE THEN 1 ELSE 0 END) >= 1
+ORDER BY s.split_id DESC;

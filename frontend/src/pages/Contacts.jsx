@@ -1,11 +1,14 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { 
-  Users, Plus, Trash2, Send, Search, UserPlus, 
-  ArrowRight, Check, AlertCircle, X 
+  Users, Trash2, Send, Search, UserPlus, 
+  Check, AlertCircle, X, RefreshCw 
 } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
+import useEscapeKey from '../hooks/useEscapeKey';
+import ConfirmModal from '../components/ConfirmModal';
 
 const getContactColor = (name = '') => {
   const colors = [
@@ -23,12 +26,18 @@ const getContactColor = (name = '') => {
 
 export default function Contacts() {
   const { user, demoUsers } = useAuth();
+  const toast = useToast();
   const navigate = useNavigate();
 
   const [contacts, setContacts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
+
+  // Confirm delete modal state
+  const [contactToDelete, setContactToDelete] = useState(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   // Add Contact Form states
   const [contactIdentifier, setContactIdentifier] = useState('');
@@ -37,33 +46,43 @@ export default function Contacts() {
   const [addError, setAddError] = useState('');
   const [addSuccess, setAddSuccess] = useState('');
 
-  useEffect(() => {
-    fetchContacts();
-  }, []);
+  useEscapeKey(showAddModal && !addLoading, () => setShowAddModal(false));
 
-  const fetchContacts = async () => {
+  const fetchContacts = useCallback(async () => {
     setLoading(true);
+    setErrorMsg('');
     try {
       const res = await api.get('/contacts');
       if (res.success) {
         setContacts(res.data || []);
       }
-    } catch (err) {
-      console.error('Failed to load contacts:', err);
+    } catch {
+      const friendly = 'Unable to load your saved contacts. Please try again.';
+      setErrorMsg(friendly);
+      toast?.error(friendly);
     } finally {
       setLoading(false);
     }
-  };
+  }, [toast]);
 
-  const handleDeleteContact = async (contactId) => {
-    if (!window.confirm('Remove this user from your contacts?')) return;
+  useEffect(() => {
+    fetchContacts();
+  }, [fetchContacts]);
+
+  const handleConfirmDelete = async () => {
+    if (!contactToDelete) return;
+    setIsDeleting(true);
     try {
-      const res = await api.delete(`/contacts/${contactId}`);
+      const res = await api.delete(`/contacts/${contactToDelete.contact_id}`);
       if (res.success) {
-        setContacts(prev => prev.filter(c => c.contact_id !== contactId));
+        setContacts((prev) => prev.filter((c) => c.contact_id !== contactToDelete.contact_id));
+        toast?.success(`${contactToDelete.nickname || contactToDelete.name} removed from contacts.`);
+        setContactToDelete(null);
       }
     } catch (err) {
-      alert(err.message || 'Failed to remove contact');
+      toast?.error(err.message || 'Unable to remove contact. Please try again.');
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -81,6 +100,7 @@ export default function Contacts() {
 
       if (res.success) {
         setAddSuccess('Contact saved successfully!');
+        toast?.success('Contact saved successfully!');
         setContactIdentifier('');
         setNickname('');
         await fetchContacts();
@@ -96,11 +116,15 @@ export default function Contacts() {
     }
   };
 
-  const filteredContacts = contacts.filter(c => 
-    c.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    c.upi_id.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    (c.nickname && c.nickname.toLowerCase().includes(searchQuery.toLowerCase()))
-  );
+  const filteredContacts = useMemo(() => {
+    const q = searchQuery.toLowerCase();
+    return contacts.filter(
+      (c) =>
+        c.name.toLowerCase().includes(q) ||
+        c.upi_id.toLowerCase().includes(q) ||
+        (c.nickname && c.nickname.toLowerCase().includes(q))
+    );
+  }, [contacts, searchQuery]);
 
   return (
     <div className="max-w-4xl mx-auto py-2 space-y-6">
@@ -142,6 +166,19 @@ export default function Contacts() {
             {[1, 2, 3, 4].map(n => (
               <div key={n} className="h-20 rounded-2xl bg-slate-100 animate-pulse" />
             ))}
+          </div>
+        ) : errorMsg ? (
+          <div className="text-center py-12 space-y-3">
+            <AlertCircle className="w-10 h-10 text-rose-500 mx-auto" />
+            <div className="text-sm font-bold text-slate-800">{errorMsg}</div>
+            <button
+              type="button"
+              onClick={fetchContacts}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Retry</span>
+            </button>
           </div>
         ) : filteredContacts.length === 0 ? (
           <div className="text-center py-12">
@@ -187,7 +224,8 @@ export default function Contacts() {
                     <Send className="w-4 h-4" />
                   </button>
                   <button
-                    onClick={() => handleDeleteContact(c.contact_id)}
+                    onClick={() => setContactToDelete(c)}
+                    aria-label={`Remove ${c.nickname || c.name} from contacts`}
                     className="p-2 rounded-xl hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition-colors"
                     title="Delete Contact"
                   >
@@ -203,11 +241,19 @@ export default function Contacts() {
       {/* Modal: Add New Contact */}
       {showAddModal && (
         <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="relative w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-100 p-6 animate-in fade-in zoom-in-95">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="add-contact-modal-title"
+            className="relative w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-100 p-6 animate-modal-in"
+          >
             
             <button
+              type="button"
               onClick={() => setShowAddModal(false)}
-              className="absolute top-4 right-4 p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500"
+              disabled={addLoading}
+              aria-label="Close add contact modal"
+              className="absolute top-4 right-4 p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 disabled:opacity-40"
             >
               <X className="w-5 h-5" />
             </button>
@@ -216,7 +262,7 @@ export default function Contacts() {
               <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mx-auto mb-2">
                 <UserPlus className="w-6 h-6" />
               </div>
-              <h3 className="text-base font-bold text-slate-900">Add New Contact</h3>
+              <h3 id="add-contact-modal-title" className="text-base font-bold text-slate-900">Add New Contact</h3>
               <p className="text-xs text-slate-500">Save a registered demo user</p>
             </div>
 
@@ -262,17 +308,17 @@ export default function Contacts() {
                 />
               </div>
 
-              {/* Demo recipient quick picks */}
+              {/* Quick select SmartPay user */}
               <div className="pt-2">
                 <span className="text-[11px] text-slate-500 font-semibold block mb-1.5">
-                  Quick Select Demo User:
+                  Quick Select SmartPay User:
                 </span>
                 <div className="flex flex-wrap gap-1.5">
                   {demoUsers
-                    .filter(u => u.email !== user?.email)
+                    .filter(u => u.upi !== user?.upi_id)
                     .map((u) => (
                       <button
-                        key={u.email}
+                        key={u.upi}
                         type="button"
                         onClick={() => {
                           setContactIdentifier(u.upi);
@@ -298,6 +344,22 @@ export default function Contacts() {
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        isOpen={!!contactToDelete}
+        title="Remove Saved Contact"
+        message={
+          contactToDelete
+            ? `Remove ${contactToDelete.nickname || contactToDelete.name} (${contactToDelete.upi_id}) from your saved contacts?`
+            : ''
+        }
+        confirmLabel="Remove"
+        isProcessing={isDeleting}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => {
+          if (!isDeleting) setContactToDelete(null);
+        }}
+      />
 
     </div>
   );

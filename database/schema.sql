@@ -13,6 +13,11 @@ USE `smartpay_db`;
 
 -- Drop tables in reverse dependency order for clean re-runs
 SET FOREIGN_KEY_CHECKS = 0;
+DROP TABLE IF EXISTS `vault_transactions`;
+DROP TABLE IF EXISTS `vault_goals`;
+DROP TABLE IF EXISTS `bill_split_members`;
+DROP TABLE IF EXISTS `bill_splits`;
+DROP TABLE IF EXISTS `rewards`;
 DROP TABLE IF EXISTS `feedback`;
 DROP TABLE IF EXISTS `ai_messages`;
 DROP TABLE IF EXISTS `ai_conversations`;
@@ -53,11 +58,12 @@ CREATE TABLE `bank_accounts` (
   `account_id` INT AUTO_INCREMENT PRIMARY KEY,
   `user_id` INT NOT NULL,
   `bank_name` VARCHAR(100) NOT NULL DEFAULT 'SmartPay Federal Bank',
+  `account_holder_name` VARCHAR(100) NULL,
   `account_number` VARCHAR(30) NOT NULL,
   `ifsc_code` VARCHAR(20) NOT NULL DEFAULT 'SMPY0001001',
   `balance` DECIMAL(12, 2) NOT NULL DEFAULT 0.00,
   `is_primary` BOOLEAN NOT NULL DEFAULT TRUE,
-  `upi_pin` VARCHAR(255) NOT NULL DEFAULT '1234',
+  `upi_pin` VARCHAR(255) NOT NULL, -- Stored as bcrypt hash
   `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   
@@ -184,6 +190,7 @@ CREATE TABLE `feedback` (
   `comment` TEXT NULL,
   `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   
+  CONSTRAINT `uq_feedback_user_txn` UNIQUE (`user_id`, `transaction_id`),
   CONSTRAINT `chk_rating_range` CHECK (`rating` BETWEEN 1 AND 5),
   CONSTRAINT `fk_feedback_user` FOREIGN KEY (`user_id`)
     REFERENCES `users` (`user_id`) ON DELETE CASCADE ON UPDATE CASCADE,
@@ -248,8 +255,48 @@ CREATE TABLE IF NOT EXISTS `bill_split_members` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------------
+-- Table: VAULT_GOALS & VAULT_TRANSACTIONS
+-- Description: SmartPay Vault simulated savings goals & audit ledger
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `vault_goals` (
+  `goal_id` INT AUTO_INCREMENT PRIMARY KEY,
+  `user_id` INT NOT NULL,
+  `goal_name` VARCHAR(120) NOT NULL,
+  `target_amount` DECIMAL(12, 2) NOT NULL,
+  `saved_amount` DECIMAL(12, 2) NOT NULL DEFAULT 0.00,
+  `target_date` DATE NULL,
+  `status` ENUM('ACTIVE', 'COMPLETED', 'WITHDRAWN') NOT NULL DEFAULT 'ACTIVE',
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+
+  CONSTRAINT `chk_vault_target_positive` CHECK (`target_amount` > 0.00),
+  CONSTRAINT `chk_vault_saved_non_negative` CHECK (`saved_amount` >= 0.00),
+  CONSTRAINT `fk_vault_goals_user` FOREIGN KEY (`user_id`)
+    REFERENCES `users` (`user_id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `vault_transactions` (
+  `vault_txn_id` INT AUTO_INCREMENT PRIMARY KEY,
+  `goal_id` INT NOT NULL,
+  `user_id` INT NOT NULL,
+  `txn_type` ENUM('DEPOSIT', 'WITHDRAW') NOT NULL,
+  `amount` DECIMAL(12, 2) NOT NULL,
+  `balance_after` DECIMAL(12, 2) NOT NULL,
+  `goal_saved_after` DECIMAL(12, 2) NOT NULL,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+  CONSTRAINT `chk_vault_txn_amount_positive` CHECK (`amount` > 0.00),
+  CONSTRAINT `fk_vault_txns_goal` FOREIGN KEY (`goal_id`)
+    REFERENCES `vault_goals` (`goal_id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_vault_txns_user` FOREIGN KEY (`user_id`)
+    REFERENCES `users` (`user_id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ---------------------------------------------------------------------
 -- INDEXES FOR OPTIMAL QUERY PERFORMANCE
 -- ---------------------------------------------------------------------
+CREATE INDEX `idx_vault_goals_user` ON `vault_goals` (`user_id`, `created_at`);
+CREATE INDEX `idx_vault_txns_user` ON `vault_transactions` (`user_id`, `created_at`);
 CREATE INDEX `idx_users_lookup` ON `users` (`phone`, `upi_id`, `email`);
 CREATE INDEX `idx_transactions_sender` ON `transactions` (`sender_id`, `created_at`);
 CREATE INDEX `idx_transactions_receiver` ON `transactions` (`receiver_id`, `created_at`);

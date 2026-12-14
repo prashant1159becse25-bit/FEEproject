@@ -1,5 +1,6 @@
 const { pool } = require('../config/db');
 const { successResponse, errorResponse } = require('../utils/response');
+const { capSimulatedRewardAmount } = require('../utils/rewardPool');
 
 /**
  * Get all rewards for logged-in user
@@ -31,7 +32,7 @@ async function getRewards(req, res, next) {
       unscratched_count: unscratchedCount,
       rewards: rewards.map(r => ({
         ...r,
-        amount: parseFloat(r.amount)
+        amount: r.is_scratched ? parseFloat(r.amount) : capSimulatedRewardAmount(r.amount)
       }))
     });
   } catch (error) {
@@ -75,7 +76,7 @@ async function scratchReward(req, res, next) {
       return errorResponse(res, 'This reward card has already been claimed.', 400);
     }
 
-    const cashbackAmount = parseFloat(reward.amount);
+    const cashbackAmount = capSimulatedRewardAmount(reward.amount);
 
     // 2. Fetch and Lock user's primary bank account
     const [accounts] = await connection.query(
@@ -94,12 +95,12 @@ async function scratchReward(req, res, next) {
     const account = accounts[0];
     const newBalance = parseFloat(account.balance) + cashbackAmount;
 
-    // 3. Mark reward as scratched
+    // 3. Mark reward as scratched and persist enforced ₹5 cap if needed
     await connection.query(
       `UPDATE rewards 
-       SET is_scratched = TRUE, scratched_at = NOW() 
+       SET is_scratched = TRUE, scratched_at = NOW(), amount = ? 
        WHERE reward_id = ?`,
-      [rewardId]
+      [cashbackAmount, rewardId]
     );
 
     // 4. Atomically credit funds into bank account
@@ -110,13 +111,57 @@ async function scratchReward(req, res, next) {
       [cashbackAmount, account.account_id]
     );
 
+    // 4.5 Record simulated cashback credit in transactions history
+    let rewardTxnRef = null;
+    const [issuerRows] = await connection.query(
+      `SELECT u.user_id, b.account_id
+       FROM users u
+       JOIN bank_accounts b ON u.user_id = b.user_id AND b.is_primary = TRUE
+       WHERE u.user_id != ?
+       ORDER BY FIELD(u.upi_id, 'admin@smartpay', 'bills@smartpay', 'rewards@smartpay') DESC, u.user_id ASC
+       LIMIT 1`,
+      [userId]
+    );
+
+    if (issuerRows.length > 0) {
+      const now = new Date();
+      const datePart = now.toISOString().slice(2, 10).replace(/-/g, '');
+      const timePart = now.toTimeString().slice(0, 8).replace(/:/g, '');
+      const randPart = Math.random().toString(16).substring(2, 6).toUpperCase();
+      rewardTxnRef = `RWD${datePart}${timePart}${randPart}`;
+
+      await connection.query(
+        `INSERT INTO transactions (
+          txn_reference,
+          sender_id,
+          receiver_id,
+          sender_account_id,
+          receiver_account_id,
+          amount,
+          category,
+          description,
+          transaction_type,
+          status
+        ) VALUES (?, ?, ?, ?, ?, ?, 'Other', ?, 'RECEIVE', 'SUCCESS')`,
+        [
+          rewardTxnRef,
+          issuerRows[0].user_id,
+          userId,
+          issuerRows[0].account_id,
+          account.account_id,
+          cashbackAmount,
+          `Simulated SmartPay Reward: ${reward.title}`
+        ]
+      );
+    }
+
     // 5. Insert notification
     await connection.query(
       `INSERT INTO notifications (user_id, title, message, type) 
-       VALUES (?, 'Cashback Reward Received!', ?, 'SYSTEM')`,
+       VALUES (?, 'Simulated SmartPay Reward Received!', ?, 'PAYMENT_RECEIVED')`,
       [
         userId,
-        `Congratulations! ₹${cashbackAmount.toFixed(2)} cashback was credited to your account from ${reward.title}.`
+        `Congratulations! ₹${cashbackAmount.toFixed(2)} simulated cashback was credited to your account from ${reward.title}.`
       ]
     );
 
@@ -126,8 +171,9 @@ async function scratchReward(req, res, next) {
       reward_id: rewardId,
       amount: cashbackAmount,
       new_balance: newBalance,
+      txn_reference: rewardTxnRef,
       title: reward.title
-    }, `₹${cashbackAmount.toFixed(2)} cashback successfully credited to your account!`);
+    }, `₹${cashbackAmount.toFixed(2)} simulated cashback credited to your account!`);
   } catch (error) {
     await connection.rollback();
     next(error);

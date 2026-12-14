@@ -1,4 +1,5 @@
 const app = require('../src/server');
+const { SIMULATED_REWARD_AMOUNTS, MAX_SIMULATED_REWARD, capSimulatedRewardAmount, pickSimulatedRewardAmount } = require('../src/utils/rewardPool');
 
 let server;
 let baseUrl;
@@ -50,7 +51,7 @@ async function run() {
       console.log(`  ✅ PASS: Scratched reward #${unscratched.reward_id}! Won ₹${scratchData.data.amount}, New Balance: ₹${scratchData.data.new_balance}`);
     }
 
-    // 3. Make a payment >= 50 to test automatic scratch card award
+    // 3. Make a payment >= 50 to test automatic scratch card award & ₹5 max cap
     const payRes = await fetch(`${baseUrl}/transactions`, {
       method: 'POST',
       headers: authHeaders,
@@ -64,7 +65,42 @@ async function run() {
     });
     const payData = await payRes.json();
     if (!payData.success) throw new Error(`Payment failed: ${payData.message}`);
-    console.log(`  ✅ PASS: Payment of ₹100 completed. Scratch card awarded: ${payData.data.reward ? `₹${payData.data.reward.amount} card won!` : 'No card'}`);
+    const awarded = payData.data.reward;
+    if (!awarded || !SIMULATED_REWARD_AMOUNTS.includes(Number(awarded.amount)) || Number(awarded.amount) > MAX_SIMULATED_REWARD) {
+      throw new Error(`Invalid reward amount awarded: ${awarded?.amount}. Allowed: ${SIMULATED_REWARD_AMOUNTS.join(', ')}`);
+    }
+    console.log(`  ✅ PASS: Payment of ₹100 completed. Scratch card awarded: ₹${awarded.amount} (within ₹1–₹5 pool)`);
+
+    // 3b. Verify single-claim enforcement on the newly awarded reward
+    const claimRes = await fetch(`${baseUrl}/rewards/${awarded.reward_id}/scratch`, {
+      method: 'POST',
+      headers: authHeaders
+    });
+    const claimData = await claimRes.json();
+    if (!claimData.success || Number(claimData.data.amount) > MAX_SIMULATED_REWARD) {
+      throw new Error(`Reward claim failed or exceeded ₹5 cap: ${JSON.stringify(claimData)}`);
+    }
+    const reclaimRes = await fetch(`${baseUrl}/rewards/${awarded.reward_id}/scratch`, {
+      method: 'POST',
+      headers: authHeaders
+    });
+    const reclaimData = await reclaimRes.json();
+    if (reclaimData.success) {
+      throw new Error('Duplicate scratch claim should have been rejected');
+    }
+    console.log(`  ✅ PASS: Reward #${awarded.reward_id} claimed once (₹${claimData.data.amount}) and duplicate claim rejected`);
+
+    // 3c. Verify reward pool helper never exceeds ₹5 across repeated draws
+    for (let i = 0; i < 100; i += 1) {
+      const sample = pickSimulatedRewardAmount();
+      if (!SIMULATED_REWARD_AMOUNTS.includes(sample) || sample > MAX_SIMULATED_REWARD) {
+        throw new Error(`Reward pool emitted out-of-range amount: ${sample}`);
+      }
+    }
+    if (capSimulatedRewardAmount(20) !== 5 || capSimulatedRewardAmount(3) !== 3) {
+      throw new Error('capSimulatedRewardAmount did not enforce ₹5 maximum cap');
+    }
+    console.log('  ✅ PASS: Reward pool strictly produces ₹1, ₹2, ₹3, ₹5 and enforces ₹5 max cap');
 
     // 4. Test Bill Split with wrong PIN (should fail)
     const badSplitRes = await fetch(`${baseUrl}/splits`, {

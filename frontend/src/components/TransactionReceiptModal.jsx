@@ -1,25 +1,38 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { 
-  CheckCircle2, XCircle, Clock, Download, Printer, 
-  Share2, Star, Check, Copy, ArrowDownLeft, ArrowUpRight, X, ShieldCheck, RefreshCw 
+  CheckCircle2, XCircle, Download, Printer, 
+  Star, Check, Copy, X, ShieldCheck, RefreshCw, AlertCircle 
 } from 'lucide-react';
 import html2canvas from 'html2canvas';
 import api from '../services/api';
+import { useToast } from '../context/ToastContext';
+import useEscapeKey from '../hooks/useEscapeKey';
 
 export default function TransactionReceiptModal({ transaction, onClose, onFeedbackSubmitted }) {
+  const toast = useToast();
   const [rating, setRating] = useState(0);
   const [hoverRating, setHoverRating] = useState(0);
   const [comment, setComment] = useState('');
   const [isSubmittingFeedback, setIsSubmittingFeedback] = useState(false);
   const [feedbackSuccess, setFeedbackSuccess] = useState(false);
+  const [feedbackError, setFeedbackError] = useState('');
   const [copied, setCopied] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
   const receiptRef = useRef(null);
 
+  useEscapeKey(!!transaction && !isDownloading && !isSubmittingFeedback, onClose);
+
+  useEffect(() => {
+    if (!transaction) return;
+    document.body.classList.add('receipt-modal-open');
+    return () => {
+      document.body.classList.remove('receipt-modal-open');
+    };
+  }, [transaction]);
+
   if (!transaction) return null;
 
   const isSuccess = transaction.status === 'SUCCESS';
-  const isSend = transaction.flow_direction === 'SEND' || transaction.sender_name === undefined;
   const utrNumber = `UTR${(transaction.txn_reference || '').replace(/[^0-9]/g, '').padEnd(12, '0').slice(0, 12) || '202610269482'}`;
 
   const handleCopyRef = () => {
@@ -58,28 +71,40 @@ export default function TransactionReceiptModal({ transaction, onClose, onFeedba
     e.preventDefault();
     if (rating === 0) return;
     setIsSubmittingFeedback(true);
+    setFeedbackError('');
     try {
       await api.post(`/transactions/${transaction.transaction_id}/feedback`, {
         rating,
         comment
       });
       setFeedbackSuccess(true);
+      toast?.success('Thank you for rating this transaction!');
       if (onFeedbackSubmitted) onFeedbackSubmitted();
     } catch (err) {
-      console.error('Feedback error:', err);
+      const friendly = err.message || 'Unable to submit feedback right now. Please try again.';
+      setFeedbackError(friendly);
+      toast?.error(friendly);
     } finally {
       setIsSubmittingFeedback(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="relative w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 print:static print:bg-transparent print:backdrop-blur-none print:p-0 print:block">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Transaction Receipt Details"
+        className="relative w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden animate-modal-in print:shadow-none print:border-0 print:rounded-none print:max-w-full print:overflow-visible"
+      >
         
         {/* Header Close Button */}
         <button
+          type="button"
           onClick={onClose}
-          className="absolute top-4 right-4 z-10 p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 transition-colors"
+          disabled={isDownloading}
+          aria-label="Close transaction receipt"
+          className="absolute top-4 right-4 z-10 p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 transition-colors print:hidden disabled:opacity-40"
         >
           <X className="w-5 h-5" />
         </button>
@@ -207,7 +232,7 @@ export default function TransactionReceiptModal({ transaction, onClose, onFeedba
         </div>
 
         {/* Action Buttons: Print & Download */}
-        <div className="px-6 py-3 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-3">
+        <div className="px-6 py-3 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-3 print:hidden">
           <button
             onClick={handleDownload}
             disabled={isDownloading}
@@ -236,7 +261,7 @@ export default function TransactionReceiptModal({ transaction, onClose, onFeedba
         </div>
 
         {/* Rating & Feedback Form */}
-        <div className="px-6 py-4 bg-white border-t border-slate-100">
+        <div className="px-6 py-4 bg-white border-t border-slate-100 print:hidden">
           {feedbackSuccess ? (
             <div className="text-center py-2 text-xs font-semibold text-emerald-600 flex items-center justify-center gap-1.5">
               <Check className="w-4 h-4" />
@@ -269,21 +294,29 @@ export default function TransactionReceiptModal({ transaction, onClose, onFeedba
               </div>
 
               {rating > 0 && (
-                <div className="flex items-center gap-2 pt-1">
-                  <input
-                    type="text"
-                    value={comment}
-                    onChange={(e) => setComment(e.target.value)}
-                    placeholder="Optional comment (e.g., Fast & smooth)"
-                    className="flex-1 px-3 py-1.5 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
-                  />
-                  <button
-                    type="submit"
-                    disabled={isSubmittingFeedback}
-                    className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-xl transition-colors disabled:opacity-50"
-                  >
-                    {isSubmittingFeedback ? '...' : 'Submit'}
-                  </button>
+                <div className="space-y-2 pt-1">
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={comment}
+                      onChange={(e) => setComment(e.target.value)}
+                      placeholder="Optional comment (e.g., Fast & smooth)"
+                      className="flex-1 px-3 py-1.5 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+                    />
+                    <button
+                      type="submit"
+                      disabled={isSubmittingFeedback}
+                      className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-xl transition-colors disabled:opacity-50"
+                    >
+                      {isSubmittingFeedback ? '...' : 'Submit'}
+                    </button>
+                  </div>
+                  {feedbackError && (
+                    <div className="text-[11px] text-rose-600 font-medium flex items-center gap-1.5">
+                      <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
+                      <span>{feedbackError}</span>
+                    </div>
+                  )}
                 </div>
               )}
             </form>

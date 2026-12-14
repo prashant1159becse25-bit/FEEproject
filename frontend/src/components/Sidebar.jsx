@@ -2,11 +2,11 @@ import React from 'react';
 import { NavLink } from 'react-router-dom';
 import { 
   Home, Send, QrCode, Receipt, BarChart3, 
-  Users, Bell, User, ShieldCheck, PlusCircle 
+  Users, Bell, User, ShieldCheck, PiggyBank 
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
-export default function Sidebar({ isOpen, onClose, onOpenDeposit }) {
+export default function Sidebar({ isOpen, onClose }) {
   const { user } = useAuth();
 
   const navItems = [
@@ -15,6 +15,7 @@ export default function Sidebar({ isOpen, onClose, onOpenDeposit }) {
     { to: '/receive', label: 'Receive & QR', icon: QrCode },
     { to: '/transactions', label: 'Transactions', icon: Receipt },
     { to: '/analytics', label: 'Analytics', icon: BarChart3 },
+    { to: '/vault', label: 'SmartPay Vault', icon: PiggyBank },
     { to: '/contacts', label: 'Contacts', icon: Users },
     { to: '/notifications', label: 'Notifications', icon: Bell },
   ];
@@ -66,11 +67,6 @@ export default function Sidebar({ isOpen, onClose, onOpenDeposit }) {
                   <Icon className="w-4 h-4" />
                   <span>{item.label}</span>
                 </div>
-                {item.badge && (
-                  <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-blue-100 text-blue-700">
-                    {item.badge}
-                  </span>
-                )}
                 {item.adminBadge && (
                   <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-purple-100 text-purple-700">
                     Admin
@@ -81,19 +77,8 @@ export default function Sidebar({ isOpen, onClose, onOpenDeposit }) {
           })}
         </div>
 
-        {/* Bottom Card: Simulated Deposit & Disclaimer */}
+        {/* Bottom Card: Educational Disclaimer */}
         <div className="pt-4 border-t border-slate-100 space-y-3">
-          <button
-            onClick={() => {
-              if (window.innerWidth < 1024) onClose();
-              onOpenDeposit();
-            }}
-            className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-gradient-to-r from-emerald-50 to-teal-50 hover:from-emerald-100 hover:to-teal-100 text-emerald-800 text-xs font-semibold border border-emerald-200 transition-colors shadow-sm"
-          >
-            <PlusCircle className="w-4 h-4 text-emerald-600" />
-            <span>+ Deposit Demo Funds</span>
-          </button>
-
           <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-center">
             <div className="text-[10px] font-bold text-slate-700 uppercase tracking-wider">
               Educational Simulator

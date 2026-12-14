@@ -1,16 +1,19 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { 
-  Receipt, Search, Filter, ArrowUpRight, ArrowDownLeft, 
-  Download, Calendar, ChevronDown, CheckCircle2, XCircle, 
-  Clock, ArrowUpDown, ChevronLeft, ChevronRight 
+  Receipt, Search, ArrowUpRight, ArrowDownLeft, 
+  Download, AlertCircle, RefreshCw, ChevronLeft, ChevronRight, X 
 } from 'lucide-react';
 import api from '../services/api';
+import useDebounce from '../hooks/useDebounce';
+import { useToast } from '../context/ToastContext';
 import TransactionReceiptModal from '../components/TransactionReceiptModal';
 
 export default function TransactionHistory() {
+  const toast = useToast();
   const [transactions, setTransactions] = useState([]);
   const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 });
   const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState('');
 
   // Filters
   const [typeTab, setTypeTab] = useState('ALL'); // ALL, SENT, RECEIVED
@@ -19,12 +22,18 @@ export default function TransactionHistory() {
   const [sortBy, setSortBy] = useState('newest');
   const [selectedTxn, setSelectedTxn] = useState(null);
 
-  useEffect(() => {
-    fetchHistory();
-  }, [typeTab, category, sortBy, pagination.page]);
+  const debouncedSearch = useDebounce(search, 300);
+  const abortControllerRef = useRef(null);
 
-  const fetchHistory = async () => {
+  const fetchHistory = useCallback(async (searchTerm = debouncedSearch) => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
     setLoading(true);
+    setErrorMsg('');
     try {
       const params = new URLSearchParams({
         type: typeTab,
@@ -34,24 +43,56 @@ export default function TransactionHistory() {
       });
 
       if (category !== 'ALL') params.append('category', category);
-      if (search.trim()) params.append('search', search.trim());
+      if (searchTerm.trim()) params.append('search', searchTerm.trim());
 
-      const res = await api.get(`/transactions?${params.toString()}`);
-      if (res.success) {
+      const res = await api.get(`/transactions?${params.toString()}`, {
+        signal: controller.signal
+      });
+
+      if (!controller.signal.aborted && res.success) {
         setTransactions(res.data.transactions || []);
         setPagination(res.data.pagination);
       }
     } catch (err) {
-      console.error('Failed to load transactions:', err);
+      if (err.name === 'CanceledError' || err.code === 'ERR_CANCELED') {
+        return;
+      }
+      const friendly = 'Unable to load transaction history right now. Please try again.';
+      setErrorMsg(friendly);
+      toast?.error(friendly);
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
     }
+  }, [typeTab, category, sortBy, pagination.page, debouncedSearch, toast]);
+
+  useEffect(() => {
+    fetchHistory(debouncedSearch);
+    return () => {
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+      }
+    };
+  }, [fetchHistory, debouncedSearch]);
+
+  const handleSearchChange = (e) => {
+    setSearch(e.target.value);
+    setPagination((prev) => (prev.page === 1 ? prev : { ...prev, page: 1 }));
+  };
+
+  const handleClearSearch = () => {
+    setSearch('');
+    setPagination((prev) => (prev.page === 1 ? prev : { ...prev, page: 1 }));
   };
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
-    setPagination(prev => ({ ...prev, page: 1 }));
-    fetchHistory();
+    if (pagination.page !== 1) {
+      setPagination((prev) => ({ ...prev, page: 1 }));
+    } else {
+      fetchHistory(search);
+    }
   };
 
   const categories = ['ALL', 'Food', 'Shopping', 'Travel', 'Bills', 'Entertainment', 'Education', 'Healthcare', 'Other'];
@@ -98,10 +139,20 @@ export default function TransactionHistory() {
           <input
             type="text"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={handleSearchChange}
             placeholder="Search by note, person, UPI ID, or reference..."
-            className="w-full pl-10 pr-20 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+            className="w-full pl-10 pr-28 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
           />
+          {search && (
+            <button
+              type="button"
+              onClick={handleClearSearch}
+              aria-label="Clear search"
+              className="absolute right-16 top-1/2 -translate-y-1/2 p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
           <button
             type="submit"
             className="absolute right-1.5 top-1/2 -translate-y-1/2 px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition-colors"
@@ -152,6 +203,19 @@ export default function TransactionHistory() {
             {[1, 2, 3, 4, 5].map((n) => (
               <div key={n} className="h-16 rounded-2xl bg-slate-100 animate-pulse" />
             ))}
+          </div>
+        ) : errorMsg ? (
+          <div className="text-center py-14 px-4 space-y-3">
+            <AlertCircle className="w-10 h-10 text-rose-500 mx-auto" />
+            <div className="text-sm font-bold text-slate-800">{errorMsg}</div>
+            <button
+              type="button"
+              onClick={() => fetchHistory(debouncedSearch)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Retry</span>
+            </button>
           </div>
         ) : transactions.length === 0 ? (
           <div className="text-center py-16 px-4">
@@ -252,6 +316,8 @@ export default function TransactionHistory() {
 
             <div className="flex gap-2">
               <button
+                type="button"
+                aria-label="Previous page"
                 onClick={() => setPagination(p => ({ ...p, page: Math.max(1, p.page - 1) }))}
                 disabled={pagination.page === 1}
                 className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 disabled:opacity-40 hover:bg-slate-100"
@@ -259,6 +325,8 @@ export default function TransactionHistory() {
                 <ChevronLeft className="w-4 h-4" />
               </button>
               <button
+                type="button"
+                aria-label="Next page"
                 onClick={() => setPagination(p => ({ ...p, page: Math.min(pagination.totalPages, p.page + 1) }))}
                 disabled={pagination.page === pagination.totalPages}
                 className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 disabled:opacity-40 hover:bg-slate-100"

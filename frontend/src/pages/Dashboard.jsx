@@ -1,12 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { 
   ArrowUpRight, ArrowDownLeft, QrCode, Clock, Eye, EyeOff, 
-  BarChart3, ChevronRight, Plus, RefreshCw, Wallet, TrendingUp, 
-  TrendingDown, ShieldCheck, ArrowRight, Zap, Smartphone, Wifi, Tv,
-  Gift, Sparkles, Users, Download 
+  ChevronRight, Plus, RefreshCw, TrendingUp, 
+  TrendingDown, ArrowRight, Zap, Smartphone, Wifi, Tv,
+  Gift, Sparkles, Users, Download, AlertCircle 
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import api from '../services/api';
 import TransactionReceiptModal from '../components/TransactionReceiptModal';
 import QRPayModal from '../components/QRPayModal';
@@ -29,8 +30,9 @@ const getContactColor = (name = '') => {
   return colors[hash % colors.length];
 };
 
-export default function Dashboard({ onOpenDeposit }) {
+export default function Dashboard() {
   const { user, refreshUser } = useAuth();
+  const toast = useToast();
   const navigate = useNavigate();
 
   const [showBalance, setShowBalance] = useState(true);
@@ -39,6 +41,7 @@ export default function Dashboard({ onOpenDeposit }) {
   const [recentTransactions, setRecentTransactions] = useState([]);
   const [contacts, setContacts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState('');
 
   const [selectedTxn, setSelectedTxn] = useState(null);
   const [showQRScanner, setShowQRScanner] = useState(false);
@@ -57,16 +60,14 @@ export default function Dashboard({ onOpenDeposit }) {
     recipientUpi: '',
     category: 'Bills',
     reward: null,
+    transaction: null,
     errorMessage: ''
   });
 
-  useEffect(() => {
-    fetchDashboardData();
-  }, [user?.user_id]);
-
-  const fetchDashboardData = async () => {
+  const fetchDashboardData = useCallback(async () => {
     try {
       setLoading(true);
+      setErrorMsg('');
       const [summaryRes, txnRes, contactsRes, rewardsRes] = await Promise.all([
         api.get('/analytics/summary'),
         api.get('/transactions?limit=6'),
@@ -78,12 +79,18 @@ export default function Dashboard({ onOpenDeposit }) {
       if (txnRes.success) setRecentTransactions(txnRes.data.transactions || []);
       if (contactsRes.success) setContacts(contactsRes.data || []);
       if (rewardsRes?.success) setRewardsSummary(rewardsRes.data);
-    } catch (err) {
-      console.error('Failed to load dashboard data:', err);
+    } catch {
+      const friendly = 'Unable to load your latest dashboard data. Please try refreshing.';
+      setErrorMsg(friendly);
+      toast?.error(friendly);
     } finally {
       setLoading(false);
     }
-  };
+  }, [toast]);
+
+  useEffect(() => {
+    fetchDashboardData();
+  }, [user?.user_id, fetchDashboardData]);
 
   const handleManualRefresh = async () => {
     setIsRefreshing(true);
@@ -368,7 +375,7 @@ export default function Dashboard({ onOpenDeposit }) {
             <p className="text-[11px] text-amber-100 mt-0.5 truncate">
               {rewardsSummary.unscratched_count > 0 
                 ? `🎁 ${rewardsSummary.unscratched_count} scratch cards waiting!` 
-                : 'Cashback won from SmartPay'}
+                : 'Simulated cashback (₹1–₹5)'}
             </p>
           </div>
 
@@ -402,6 +409,22 @@ export default function Dashboard({ onOpenDeposit }) {
             <ChevronRight className="w-3.5 h-3.5" />
           </Link>
         </div>
+
+        {errorMsg && (
+          <div className="mb-4 p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 text-rose-600 flex-shrink-0" />
+              <span>{errorMsg}</span>
+            </div>
+            <button
+              type="button"
+              onClick={fetchDashboardData}
+              className="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold transition-colors flex-shrink-0"
+            >
+              Retry
+            </button>
+          </div>
+        )}
 
         {loading ? (
           <div className="space-y-3 py-4">
@@ -520,9 +543,10 @@ export default function Dashboard({ onOpenDeposit }) {
               txnReference: txnData.txn_reference,
               amount: txnData.amount,
               recipientName: txnData.receiver?.name || 'SmartPay BillDesk',
-              recipientUpi: 'bills@smartpay',
-              category: 'Bills',
+              recipientUpi: txnData.receiver?.upi_id || 'bills@smartpay',
+              category: txnData.category || 'Bills',
               reward: txnData.reward || null,
+              transaction: txnData,
               errorMessage: ''
             });
             fetchDashboardData();
@@ -556,9 +580,11 @@ export default function Dashboard({ onOpenDeposit }) {
           fetchDashboardData();
         }}
         onViewReceipt={() => {
+          const completedTxn =
+            celebrationState.transaction ||
+            recentTransactions.find(t => t.txn_reference === celebrationState.txnReference);
           setCelebrationState(prev => ({ ...prev, isOpen: false }));
-          const matchTxn = recentTransactions.find(t => t.txn_reference === celebrationState.txnReference);
-          if (matchTxn) setSelectedTxn(matchTxn);
+          if (completedTxn) setSelectedTxn(completedTxn);
         }}
         onRetry={() => {
           setCelebrationState(prev => ({ ...prev, isOpen: false }));

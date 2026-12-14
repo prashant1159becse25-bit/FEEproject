@@ -162,20 +162,7 @@ async function runE2E() {
     const foundCreditAlert = notifsB.body.data.notifications.some(n => n.type === 'PAYMENT_RECEIVED');
     stepLog(17, `Verify received payment — User B received 'Money Received' notification for ₹500`, foundCreditAlert);
 
-    // 18. Ask SmartPay AI about the transaction
-    const convA = await request('POST', '/ai/conversations', { title: 'AI Verification' }, tokenA);
-    const convId = convA.body.data.conversation_id;
-    const aiChat = await request('POST', `/ai/conversations/${convId}/messages`, {
-      prompt: 'How much did I spend on Food?'
-    }, tokenA);
-    stepLog(18, `Ask SmartPay AI about the transaction — Question submitted`, aiChat.status === 200 && aiChat.body.success);
-
-    // 19. Verify AI uses actual transaction data
-    const aiContent = aiChat.body.data.assistant_message.content;
-    const mentionsFoodAmount = aiContent.includes('500') || aiContent.includes('Food');
-    stepLog(19, `Verify AI uses actual transaction data — AI cited ₹500 Food expense`, mentionsFoodAmount);
-
-    // 20. Try insufficient balance
+    // 18. Try insufficient balance
     const currentBalA = newBalA.body.data.balance;
     const excessiveAmount = 50000; // Above balance (₹9,500) but within per-transaction ceiling (₹1,00,000)
     const exceedRes = await request('POST', '/transactions', {
@@ -184,22 +171,22 @@ async function runE2E() {
       category: 'Bills',
       pin: '1234'
     }, tokenA);
-    stepLog(20, `Try insufficient balance — Attempted ₹${excessiveAmount.toLocaleString('en-IN')} transfer (Available: ₹${currentBalA})`, exceedRes.status === 400 || exceedRes.body.success === false);
+    stepLog(18, `Try insufficient balance — Attempted ₹${excessiveAmount.toLocaleString('en-IN')} transfer (Available: ₹${currentBalA})`, exceedRes.status === 400 || exceedRes.body.success === false);
 
-    // 21. Verify payment fails
+    // 19. Verify payment fails
     const isInsufficient = exceedRes.body.message.includes('Insufficient balance');
-    stepLog(21, `Verify payment fails — Rejected with message: "${exceedRes.body.message}"`, exceedRes.status === 400 && isInsufficient);
+    stepLog(19, `Verify payment fails — Rejected with message: "${exceedRes.body.message}"`, exceedRes.status === 400 && isInsufficient);
 
-    // 22. Verify balances remain unchanged
+    // 20. Verify balances remain unchanged
     const finalBalA = await request('GET', '/accounts/balance', null, tokenA);
-    stepLog(22, `Verify balances remain unchanged — Balance remains exactly ₹${finalBalA.body.data.balance.toFixed(2)}`, finalBalA.body.data.balance === currentBalA);
+    stepLog(20, `Verify balances remain unchanged — Balance remains exactly ₹${finalBalA.body.data.balance.toFixed(2)}`, finalBalA.body.data.balance === currentBalA);
 
-    // 23. Verify failed operation does not corrupt database
+    // 21. Verify failed operation does not corrupt database
     const [corruptCheck] = await pool.query('SELECT COUNT(*) as failedCount FROM transactions WHERE amount = ?', [excessiveAmount]);
-    stepLog(23, `Verify failed operation does not corrupt database — ROLLBACK confirmed, zero orphan records`, corruptCheck[0].failedCount === 0);
+    stepLog(21, `Verify failed operation does not corrupt database — ROLLBACK confirmed, zero orphan records`, corruptCheck[0].failedCount === 0);
 
     console.log('\n======================================================================');
-    console.log(`🎉 ALL 23/23 MANDATORY END-TO-END VERIFICATION STEPS PASSED PERFECTLY!`);
+    console.log(`🎉 ALL 21/21 MANDATORY END-TO-END VERIFICATION STEPS PASSED PERFECTLY!`);
     console.log('======================================================================');
     process.exit(0);
   } catch (err) {
